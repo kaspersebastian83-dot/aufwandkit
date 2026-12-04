@@ -89,6 +89,11 @@ button.hbadge:hover{background:rgba(255,255,255,.26);color:#fff;border-color:rgb
 #banner{display:none;padding:8px 20px;font-size:13px}
 #banner.show{display:block} #banner.err{background:color-mix(in srgb,var(--err) 12%,var(--panel))}
 #support{display:none;background:color-mix(in srgb,var(--err) 12%,var(--panel));padding:10px 20px}
+/* 1.18.1 (G4): Übungsband wie BüroKit 1.13.1 – nur während der Übung der Projektzentrale */
+#uebungBand{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 20px;background:#b3261e;color:#fff;font-size:13.5px;position:relative;z-index:6}
+#uebungBand b{letter-spacing:.04em}
+#uebungBand a{color:#fff;font-weight:600}
+@media print{ #uebungBand{display:none!important} }
 main{max-width:1180px;margin:0 auto;padding:14px 16px 60px}
 .pjband{display:flex;gap:4px 18px;flex-wrap:wrap;align-items:baseline;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel2);font-size:13px}
 .pjband b{font-weight:600}.pjband .k{color:var(--muted)}
@@ -499,9 +504,10 @@ const AW = (() => {
 /* AUFWAND-LOGIK-ENDE */
 /* ---------- Oberfläche ---------- */
 const APP_NAME = 'BelegKit';   // Anzeigename (früher „AufwandKit“) – Webadresse, Dateinamen und gespeicherte Einstellungen behalten den alten Namen
-const APP_VERSION = '1.18.0';
-const APP_DATE = '2026-11-20';
+const APP_VERSION = '1.18.1';
+const APP_DATE = '2026-12-04';
 const CHANGELOG = [
+  ['1.18.1', '04.12.2026', 'Übung: Solange die Projektzentrale in der Übung ist (Handbuch „Lernen durch Machen“, „Abrechnung mit BelegKit“) und BelegKit im Übungsordner arbeitet, steht oben ein rotes Band „ÜBUNG – du arbeitest im Übungsordner“ mit einem Link zur Projektzentrale. Deine echten Projekte siehst du nach „Übung beenden“ in der Projektzentrale (ein schon offenes BelegKit-Fenster danach neu laden). BelegKit liest dafür nur – es beendet die Übung nicht und ändert nichts an ihr. Ohne Übung ist alles wie bisher.'],
   ['1.18.0', '27.11.2026', 'Fotos in Unterordnern von „Fotos“ zählen mit (zu FotoKit 2.7.0, dort bleiben die Fotos in ihren Unterordnern, „Fotos übernehmen“ gibt es nicht mehr): gezählt werden die Bilder direkt in „Fotos“ und in jedem Unterordner davon – eine Ebene, Ordner mit „_“ oder „.“ vorn nicht (also nicht „_aussortiert“, „_Originale“) –, ohne die in FotoKit aussortierten. Bisher zählten nur die Fotos direkt in „Fotos“; für Unterordner stand nur ein Hinweis. Bilder in tieferen Ordnern zeigt FotoKit nicht – sie zählen nicht, ein Hinweis nennt sie.'],
   ['1.17.2', '20.11.2026', 'Anschreiben aus BüroKit („Anschreiben_1. Mitteilung_Auftraggeber.docx“ in „Mitteilungen“) stehen nicht mehr unter „Berichte“ – sie sind keine Berichtsseiten. Ein schon zur Abrechnung angekreuztes Anschreiben bleibt sichtbar (dort den Haken entfernen).'],
   ['1.17.1', '20.11.2026', 'Stornierte Proben: Hat eine in LabelKit stornierte Probe laut ResultKit trotzdem ein Laborergebnis (Übernahme ab ResultKit 2.6.0), steht sie in der Abrechnung in einem eigenen Hinweis vorne und unter „Proben“ hervorgehoben – soll sie berechnet werden, in LabelKit das Storno aufheben. Hat keine einen Wert, sagt der Hinweis das. Stammt die Übernahme aus einer älteren ResultKit-Fassung, steht dort, dass ResultKit es nach „Erneut übernehmen“ zeigt. Abgerechnet wird weiter keine stornierte Probe.'],
@@ -719,6 +725,26 @@ async function zipEintrag(file, gesucht){
   return null;
 }
 
+/* ---------- 1.18.1 (G4): Übung der Projektzentrale – Erkennung wie BüroKit 1.13.1 (uebungPruefen) ----------
+   Während der Übung zeigt der gemeinsame Ordner-Griff „archiv“ auf <echtes Archiv>/_Spektron-Uebung/Übung <Kürzel>, der echte liegt
+   unter „archiv-echt“. Übung = es gibt „archiv-echt“ UND der Archivordner von BelegKit liegt genau dort (resolve → genau
+   [„_Spektron-Uebung“, „Übung …“]). Nur lesen: BelegKit schreibt und löscht „archiv-echt“ nie und beendet die Übung nicht.
+   Geprüft beim Start, nach „Zugriff erlauben“ und nach der Wahl eines Ordners – ein von Hand gewählter anderer Ordner nimmt das Band weg. */
+const UEB_ORDNER = '_Spektron-Uebung';
+async function uebungPruefen(){
+  let an = false;
+  try{
+    const echt = A.archiv ? await SUITE.get('archiv-echt') : null;
+    const pfad = echt && echt.kind === 'directory' && echt.resolve ? await echt.resolve(A.archiv) : null;
+    an = Array.isArray(pfad) && pfad.length === 2 && String(pfad[0]).normalize('NFC') === UEB_ORDNER && /^Übung \S/.test(String(pfad[1]).normalize('NFC'));
+  }catch(e){ an = false; }
+  let b = $('uebungBand');
+  if (!an){ if (b) b.remove(); return; }
+  if (!b){ b = document.createElement('div'); b.id = 'uebungBand'; b.setAttribute('role', 'status'); const kopf = document.querySelector('body > header'); kopf.parentNode.insertBefore(b, kopf); }
+  b.innerHTML = '<span><b>ÜBUNG</b> – du arbeitest im Übungsordner. Deine echten Projekte siehst du nach „Übung beenden“ in der Projektzentrale.</span>'
+    + '<a href="../Projektzentrale/" target="projektzentrale">Projektzentrale öffnen ↗</a>';   // ohne noopener: dasselbe Fenster wie ⌂ in der Leiste (sonst zwei Projektzentralen, jede mit „Übung beenden“)
+}
+
 /* ---------- Archiv und Projekt ---------- */
 const unterstuetzt = 'showDirectoryPicker' in window;
 async function start(){
@@ -728,6 +754,7 @@ async function start(){
   A.archiv = dir || null;
   const name = PROJEKT_URL.projekt;
   if (!dir){ zeigeStart('kein'); return; }
+  await uebungPruefen();   // 1.18.1 (G4)
   const st = await dir.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');
   if (st !== 'granted'){ zeigeStart('erlauben', name); return; }
   name ? await oeffne(name) : await zeigeAuswahl();
@@ -743,6 +770,7 @@ function zeigeStart(fall, name){
       if (parseProj(A.archiv.name)){ meldung('err', `„${esc(A.archiv.name)}“ ist ein Projektordner – bitte den Archivordner darüber wählen.`); return; }
       await SUITE.set('archiv', A.archiv).catch(() => {});
     } else if ((await A.archiv.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+    await uebungPruefen();   // 1.18.1 (G4): nach „Zugriff erlauben“ bzw. nach der Wahl eines Ordners von Hand (anderer Ordner → Band weg)
     name ? await oeffne(name) : await zeigeAuswahl();
   };
 }
