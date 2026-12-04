@@ -93,6 +93,7 @@ button.hbadge:hover{background:rgba(255,255,255,.26);color:#fff;border-color:rgb
 #uebungBand{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 20px;background:#b3261e;color:#fff;font-size:13.5px;position:relative;z-index:6}
 #uebungBand b{letter-spacing:.04em}
 #uebungBand a{color:#fff;font-weight:600}
+@media print{ #uebungBand{display:none!important} }
 main{max-width:1180px;margin:0 auto;padding:14px 16px 60px}
 .pjband{display:flex;gap:4px 18px;flex-wrap:wrap;align-items:baseline;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel2);font-size:13px}
 .pjband b{font-weight:600}.pjband .k{color:var(--muted)}
@@ -741,7 +742,7 @@ async function uebungPruefen(){
   if (!an){ if (b) b.remove(); return; }
   if (!b){ b = document.createElement('div'); b.id = 'uebungBand'; b.setAttribute('role', 'status'); const kopf = document.querySelector('body > header'); kopf.parentNode.insertBefore(b, kopf); }
   b.innerHTML = '<span><b>ÜBUNG</b> – du arbeitest im Übungsordner. Deine echten Projekte siehst du nach „Übung beenden“ in der Projektzentrale.</span>'
-    + '<a href="../Projektzentrale/" target="projektzentrale" rel="noopener">Projektzentrale öffnen ↗</a>';
+    + '<a href="../Projektzentrale/" target="projektzentrale">Projektzentrale öffnen ↗</a>';   // ohne noopener: dasselbe Fenster wie ⌂ in der Leiste (sonst zwei Projektzentralen, jede mit „Übung beenden“)
 }
 
 /* ---------- Archiv und Projekt ---------- */

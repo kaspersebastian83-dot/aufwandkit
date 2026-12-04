@@ -67,6 +67,8 @@ let browser, server, altRoot = '';
     await put(us, '_Projekt.json', JSON.stringify({ format: 'mosaik-projekt', version: 1, projektnummer: '26.9901', objekt: 'ÜBUNG – Einfamilienhaus, Musterstraße 12, 12345 Musterstadt', uebung: true }));
     await put(await us.getDirectoryHandle('BelegKit', { create: true }), 'Aufwand_MUSTER.json', zeiten('26.9901', 'MUSTER'));
     await u.getDirectoryHandle('Unterordner', { create: true });
+    await uo.getDirectoryHandle('U\u0308bung Ben', { create: true });   // Name in NFD (wie macOS/manche Laufwerke)
+    await a.getFileHandle('datei', { create: true });
   }, [A, PROJ, UPROJ]);
 
   /** Griffe in die Browser-Datenbank legen (wie die Projektzentrale): archiv / archiv-echt; null = Schlüssel löschen */
@@ -87,10 +89,16 @@ let browser, server, altRoot = '';
     if (projekt) await page.locator('#inhalt .tabs, #inhalt .karte h2').first().waitFor({ timeout: 15000 });
     else await page.locator('#pListe, #inhalt .leer').first().waitFor({ timeout: 15000 });
     await page.waitForFunction(() => document.getElementById('mosaikLeiste'), null, { timeout: 15000 });
-    await page.waitForTimeout(800);   // Leiste und Einlesen fertig (die Leiste merkt sich das Projekt in „zuletzt“)
+    // Mit Projekt merkt sich die Leiste es in „zuletzt“ (griffe() hat den Eintrag vorher gelöscht) – auf dieses Schreiben warten,
+    // nicht auf eine feste Zeit: unter Last kam es sonst einmal nach dem Vergleich (Schreibzugriffe 1.18.1 ≠ 1.18.0, nur im Test).
+    if (projekt) await page.waitForFunction(() => window.__idb.some(e => e[2] === 'zuletzt'), null, { timeout: 15000 });
+    await page.waitForTimeout(500);   // Einlesen fertig
   };
   const band = async () => (await page.locator('#uebungBand').count()) ? (await page.locator('#uebungBand').innerText()).replace(/\s+/g, ' ').trim() : null;
   const idb = () => page.evaluate(() => window.__idb);
+  // Vergleich mit 1.18.0: welche Schreibzugriffe (ohne Wiederholungen) – die (unveränderte) Leiste merkt sich „zuletzt“ je nach
+  // Zeitpunkt einmal oder zweimal (zwei Aktualisierungen überlappen); das ist kein Unterschied zwischen den Fassungen.
+  const arten = l => [...new Set(l.map(e => JSON.stringify(e)))].sort();
   const KEINE_GRIFFE = e => !['archiv', 'archiv-echt'].includes(e[2]);
 
   /* ---------- ohne Übung: wie 1.18.0, kein Band ---------- */
@@ -104,7 +112,7 @@ let browser, server, altRoot = '';
   assert.equal(await page.evaluate(() => document.body.innerText.includes('Übungsordner')), false);
   await griffe([], null); await oeffnen(null); const neuAuswahl = await bild();
   if (altRoot){
-    await griffe([], null); await oeffnen(PROJ, '/alt/'); assert.equal(await bild(), neuMitProjekt, 'Projekt offen: Seite wie 1.18.0'); assert.deepEqual(await idb(), neuIdb, 'gleiche Schreibzugriffe wie 1.18.0');
+    await griffe([], null); await oeffnen(PROJ, '/alt/'); assert.equal(await bild(), neuMitProjekt, 'Projekt offen: Seite wie 1.18.0'); assert.deepEqual(arten(await idb()), arten(neuIdb), 'gleiche Schreibzugriffe wie 1.18.0');
     await griffe([], null); await oeffnen(null, '/alt/'); assert.equal(await bild(), neuAuswahl, 'Projektauswahl: Seite wie 1.18.0');
     const block = t => t.slice(t.indexOf('<!-- MOSAIK-LEISTE:BEGIN -->'), t.indexOf('<!-- MOSAIK-LEISTE:END -->'));
     const [jetzt, vorher] = ['index.html', path.join(altRoot, 'index.html')].map(f => fs.readFileSync(path.isAbsolute(f) ? f : path.join(root, f), 'utf8'));
@@ -116,7 +124,7 @@ let browser, server, altRoot = '';
   await griffe(['_Spektron-Uebung', 'Übung Nad'], []);
   await oeffnen(UPROJ);
   assert.equal(await band(), BAND);
-  assert.deepEqual(await page.locator('#uebungBand a').evaluate(e => [e.getAttribute('href'), e.target, e.rel]), ['../Projektzentrale/', 'projektzentrale', 'noopener']);
+  assert.deepEqual(await page.locator('#uebungBand a').evaluate(e => [e.getAttribute('href'), e.target, e.rel]), ['../Projektzentrale/', 'projektzentrale', '']);
   assert.equal(await page.locator('#uebungBand').getAttribute('role'), 'status');
   assert.deepEqual(await page.evaluate(() => [document.querySelector('body > header').previousElementSibling.id, document.querySelectorAll('#uebungBand').length]), ['uebungBand', 1], 'direkt über dem Kopf von BelegKit');
   const farbe = await page.locator('#uebungBand').evaluate(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
@@ -124,7 +132,7 @@ let browser, server, altRoot = '';
   assert.match(await page.locator('#projekt').textContent(), /^Übung Nad › 26\.9901/);
   const uebIdb = await idb();
   assert.deepEqual(uebIdb.filter(e => !KEINE_GRIFFE(e)), [], 'nie archiv / archiv-echt geschrieben');
-  if (altRoot){ await griffe(['_Spektron-Uebung', 'Übung Nad'], []); await oeffnen(UPROJ, '/alt/'); assert.equal(await band(), null, '1.18.0 zeigt kein Band'); assert.deepEqual(uebIdb, await idb(), 'gleiche Schreibzugriffe wie 1.18.0'); }
+  if (altRoot){ await griffe(['_Spektron-Uebung', 'Übung Nad'], []); await oeffnen(UPROJ, '/alt/'); assert.equal(await band(), null, '1.18.0 zeigt kein Band'); assert.deepEqual(arten(uebIdb), arten(await idb()), 'gleiche Schreibzugriffe wie 1.18.0'); }
   assert.deepEqual(await kvNamen(), { archiv: 'Übung Nad', 'archiv-echt': A });
   // auch die Projektauswahl und „Zugriff erlauben“ (ohne Projekt) zeigen das Band
   await oeffnen(null); assert.equal(await band(), BAND);
@@ -136,6 +144,12 @@ let browser, server, altRoot = '';
   // (die Projektauswahl selbst ist schon in 1.18.0 breiter als 390 px – geprüft wird nur das Band)
   assert.deepEqual(await page.locator('#uebungBand').evaluate(e => { const r = e.getBoundingClientRect(); return [e.scrollWidth <= e.clientWidth + 1, r.height > 30]; }), [true, true], 'Band bricht bei 390 px um, nichts abgeschnitten');
   await page.setViewportSize({ width: 1366, height: 900 });
+  // Link und ⌂ der Leiste öffnen dasselbe Fenster „projektzentrale“ (nicht zwei Projektzentralen, jede mit „Übung beenden“)
+  const [pzFenster] = await Promise.all([ctx.waitForEvent('page'), page.locator('#uebungBand a').click()]);
+  await pzFenster.waitForLoadState(); const seiten = ctx.pages().length;
+  await page.bringToFront(); await page.locator('#mosaikLeiste .ml-home').click(); await page.waitForTimeout(800);
+  assert.equal(ctx.pages().length, seiten, '⌂ nach dem Band-Link: kein zweites Fenster'); await pzFenster.close();
+  await page.emulateMedia({ media: 'print' }); assert.equal(await page.locator('#uebungBand').isVisible(), false, 'nicht im Druck'); await page.emulateMedia({ media: 'screen' });
   ok('Übung: rotes Band direkt über dem Kopf, Wortlaut, Link zur Projektzentrale (eigenes Fenster), auch in der Projektauswahl; nichts in die Browser-Datenbank geschrieben (wie 1.18.0)');
 
   /* ---------- keine Übung trotz ähnlicher Lage ---------- */
@@ -149,14 +163,28 @@ let browser, server, altRoot = '';
     await griffe(archiv, echt); await oeffnen(null);
     assert.equal(await band(), null, beschreibung);
   }
-  ok('kein Band: echtes Archiv mit „archiv-echt“, Übungsordner ohne „archiv-echt“, _Spektron-Uebung selbst, zu tief, fremdes „archiv-echt“');
+  // „archiv-echt“ ist eine Datei → kein Band
+  await griffe(['_Spektron-Uebung', 'Übung Nad'], null);
+  await page.evaluate(async A => { const f = await (await (await navigator.storage.getDirectory()).getDirectoryHandle(A)).getFileHandle('datei');
+    await new Promise(ok => { const q = indexedDB.open('mosaik-suite', 1); q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put(f, 'archiv-echt'); t.oncomplete = () => { q.result.close(); ok(); }; }; }); }, A);
+  await oeffnen(null); assert.equal(await band(), null, '„archiv-echt“ ist eine Datei');
+  // resolve() scheitert → kein Band, kein Fehler
+  await griffe(['_Spektron-Uebung', 'Übung Nad'], []);
+  const p4 = await ctx.newPage(); p4.on('pageerror', e => errors.push(e.message));
+  await p4.addInitScript(() => { FileSystemDirectoryHandle.prototype.resolve = async () => { throw new DOMException('kaputt', 'NotAllowedError'); }; });
+  await p4.goto(url('/aufwandkit/index.html')); await p4.locator('#pListe').waitFor(); await p4.waitForTimeout(500);
+  assert.equal(await p4.locator('#uebungBand').count(), 0, 'resolve() scheitert'); await p4.close();
+  // Übungsordner mit Namen in NFD → erkannt
+  await griffe(['_Spektron-Uebung', 'U\u0308bung Ben'], []); await oeffnen(null); assert.equal(await band(), BAND, 'Name in NFD');
+  ok('kein Band: echtes Archiv mit „archiv-echt“, Übungsordner ohne „archiv-echt“, _Spektron-Uebung selbst, zu tief, fremdes „archiv-echt“, „archiv-echt“ als Datei, resolve() scheitert; Übungsordner in NFD erkannt');
 
   /* ---------- Ordner von Hand gewählt (Knopf „Archivordner wählen …“) ---------- */
   const waehlen = async rel => {
     await page.evaluate(async ([A, rel]) => { const a = await (await navigator.storage.getDirectory()).getDirectoryHandle(A); let d = a; for (const t of rel) d = await d.getDirectoryHandle(t); window.showDirectoryPicker = async () => d; }, [A, rel]);
     await page.locator('#bArchiv').click();
   };
-  // a) Übung läuft, Band zu sehen → Wahl eines anderen Ordners (derselbe Knopf wie ohne gespeicherten Ordner) → Band weg
+  // a) Übung läuft, Band zu sehen → Wahl eines anderen Ordners → Band weg. In der Oberfläche gibt es den Knopf „Archivordner wählen …“
+  //    nur ohne gespeicherten Ordner; hier wird derselbe Ablauf (zeigeStart('kein') → Klick) im laufenden Fenster aufgerufen.
   await griffe(['_Spektron-Uebung', 'Übung Nad'], []); await oeffnen(null); assert.equal(await band(), BAND);
   await page.evaluate(() => { window.__idb.length = 0; zeigeStart('kein'); });
   await waehlen([]); await page.locator('#pListe .pz').first().waitFor();
