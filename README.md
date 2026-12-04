@@ -4,7 +4,7 @@
 
 Erfasst je Projekt, was in die Rechnung gehört – mit den Positionsnummern der Rechnung, zum Übertragen ins Rechnungsprogramm. Die Rechnung selbst (Nummer, Umsatzsteuer, Archiv) bleibt im Rechnungsprogramm.
 
-**App öffnen:** https://kaspersebastian83-dot.github.io/aufwandkit/ · aktuelle Version **1.17.2** · Schritt für Schritt im [Handbuch](https://kaspersebastian83-dot.github.io/aidkit/#app-belegkit) (Änderungen: Klick auf die Versionsnummer in der App)
+**App öffnen:** https://kaspersebastian83-dot.github.io/aufwandkit/ · aktuelle Version **1.18.1** · Schritt für Schritt im [Handbuch](https://kaspersebastian83-dot.github.io/aidkit/#app-belegkit) (Änderungen: Klick auf die Versionsnummer in der App)
 
 Schritt ④ der Büro-App-Suite **Spektron**: **Projektzentrale** (Absprung „Zeiten & Abrechnung“), **LabelKit**, **FotoKit**, **PlanKit**, dazu ohne Projektbezug **SpesenKit** (monatliche Spesenabrechnung je Person). Übersicht im [README der Projektzentrale](https://github.com/kaspersebastian83-dot/Projektzentrale#readme). Alles läuft im Browser (Chrome oder Edge) direkt auf dem Projektordner; nichts wird hochgeladen.
 
@@ -12,9 +12,9 @@ Schritt ④ der Büro-App-Suite **Spektron**: **Projektzentrale** (Absprung „Z
 - **Projektdaten (ab 1.2):** Objekt, Auftraggeber und Schaden-Nr. aus `_Projekt.json` stehen oben auf jeder Seite und im gespeicherten Stand (nur Ansicht, geändert wird in der Projektzentrale).
 - **Kürzel (ab 1.1.1):** wird mit LabelKit geteilt – einmal eintragen, gilt in beiden Apps.
 
-## Neu in 1.4.1 · 20.10.2026
+## Neu in 1.18.1 · 04.12.2026
 
-Projektzentrale und Spektron-Leiste übergeben Projekte jetzt über #projekt im Fragment. Sonderzeichen bleiben erhalten; alte ?projekt-Links funktionieren weiterhin und werden nach dem Laden bereinigt. Projektwechsel laden auch bereits geöffnete App-Fenster neu; eine Warnung vor ungesicherten Eingaben kann den Wechsel abbrechen.
+**Übung:** Solange die Projektzentrale in der Übung ist (Handbuch „Lernen durch Machen“, „Abrechnung mit BelegKit“) und BelegKit im Übungsordner arbeitet, steht oben ein rotes Band „ÜBUNG – du arbeitest im Übungsordner. Deine echten Projekte siehst du nach „Übung beenden“ in der Projektzentrale.“ mit dem Link „Projektzentrale öffnen ↗“. Erkannt wie in BüroKit 1.13.1: Es gibt im Browser den Eintrag `archiv-echt` (setzt nur die Projektzentrale) und der Archivordner von BelegKit liegt genau in `_Spektron-Uebung\Übung <Kürzel>`. Geprüft beim Start, nach „Zugriff erlauben“ und nach der Wahl eines Ordners. BelegKit liest dafür nur: Es schreibt und löscht `archiv-echt` nie und beendet die Übung nicht. Ein schon offenes BelegKit-Fenster zeigt das Band nach „Übung beenden“ weiter, bis es neu geladen wird (es arbeitet ja noch im Übungsordner). Ohne Übung ist alles wie in 1.18.0. Alle Änderungen: Klick auf die Versionsnummer in der App.
 
 ## Was gezählt wird
 

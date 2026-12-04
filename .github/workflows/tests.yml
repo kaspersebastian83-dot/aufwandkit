@@ -50,9 +50,15 @@ jobs:
         browser: [chromium]
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # tests/uebung-browser.cjs vergleicht mit BelegKit 1.18.0 aus der Git-Historie
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - name: Projektzentrale daneben holen (echte Übung für tests/uebung-browser.cjs)
+        env:
+          ZWEIG: ${{ github.head_ref }}
+        run: git clone --quiet --depth 1 --branch "$ZWEIG" https://github.com/kaspersebastian83-dot/projektzentrale.git ../projektzentrale 2>/dev/null || git clone --quiet --depth 1 https://github.com/kaspersebastian83-dot/projektzentrale.git ../projektzentrale
       - name: Install Playwright (pinned, not part of the repository)
         run: |
           npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright@1.56.1
@@ -66,3 +72,8 @@ jobs:
         run: node tests/f4-browser.cjs ${{ matrix.browser }}
       - name: Place without staff code and „Ihr Kürzel“ from the Projektzentrale
         run: node tests/ort-kuerzel-browser.cjs ${{ matrix.browser }}
+      - name: Practice band (Übung der Projektzentrale, G4) – with the real Projektzentrale and BelegKit 1.18.0 from history
+        run: node tests/uebung-browser.cjs ${{ matrix.browser }}
+        env:
+          PROJEKTZENTRALE_PFLICHT: '1'
+          GIT_HISTORIE_PFLICHT: '1'
