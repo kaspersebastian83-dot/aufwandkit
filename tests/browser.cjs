@@ -463,6 +463,51 @@ const labelkit = { version: '4.27.0', proben: [...n(56), { id: 99, _nr: 99, matr
   await page.locator('button[data-tab="bericht"]').click();
   assert.match(await page.locator('#seite').textContent(), /7 Fotos \(8 Bilder im Ordner „Fotos“ \(2 davon in Unterordnern: Ortstermin 2 \(2\)\), davon 1 in FotoKit aussortiert\)/, 'Unterordner mitgezählt, Mac-Begleitdatei nicht');
 
+  // 1.18.2: langsames Laufwerk – Seitenzahl eintragen und sofort auf „Abrechnung“: die Abrechnung zieht nach; „übernehmen“ zeichnet nicht in den anderen Reiter
+  await page.evaluate(() => { const alt = window.__altWritable = FileSystemFileHandle.prototype.createWritable; FileSystemFileHandle.prototype.createWritable = async function(...x){ await new Promise(r => setTimeout(r, 400)); return alt.apply(this, x); }; });
+  const reiter = t => page.locator(`button[data-tab="${t}"]`).click(), bereit = () => page.waitForFunction(() => document.getElementById('status').textContent === '✓ gespeichert');
+  const zeile = page.locator('#bRows tr', { hasText: '2__Mitteilung_final' });
+  await zeile.locator('[data-ab]').check(); await bereit();
+  await zeile.locator('[data-seiten]').click(); await page.keyboard.type('17'); await reiter('abrechnung');
+  await page.waitForFunction(() => /17 Berichtsseiten/.test(document.getElementById('seite').textContent));
+  await reiter('bericht'); await zeile.locator('[data-ab]').uncheck(); await reiter('zeiten'); await bereit();
+  assert.match(await page.locator('#seite h2').first().textContent(), /^Meine Zeiten/, 'Speichern ändert den anderen Reiter nicht');
+  await page.evaluate(() => { FileSystemFileHandle.prototype.createWritable = window.__altWritable; });
+
+  // 1.18.2: geänderte, nicht gespeicherte Einstellungen gehen nicht still verloren
+  await reiter('einst'); await page.locator('[data-satz="foto"]').fill('2,50');
+  assert.ok(await page.locator('#eOffen').isVisible());
+  let verwerfen = '';
+  page.once('dialog', d => { verwerfen = d.message(); d.dismiss(); });
+  await page.locator('#bNeu').click();
+  assert.match(verwerfen, /noch nicht gespeichert.*verwerfen/); assert.equal(await page.locator('[data-satz="foto"]').inputValue(), '2,50');
+  await reiter('abrechnung');
+  assert.match(await page.locator('.hinweise').textContent(), /Einstellungen sind geändert, aber noch nicht gespeichert/);
+  await page.locator('#aStand').click();
+  await page.waitForFunction(() => /Nicht gespeichert: Die Einstellungen sind geändert/.test(document.getElementById('status').textContent));
+  page.once('dialog', d => d.accept());
+  await page.locator('#bNeu').click(); await page.waitForFunction(() => !A.einstOffen && document.querySelector('#aStand'));
+  assert.doesNotMatch(await page.locator('#seite').textContent(), /Einstellungen sind geändert/);
+
+  // 1.18.2: gesperrte PDF hält das Einlesen nicht an; Lesefehler am Projektordner wird gesagt statt „Wird gelesen …“
+  await page.evaluate(() => { const alt = window.__altBuffer = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = function(){ return /\.pdf$/.test(this.name || '') ? Promise.reject(new DOMException('The requested file could not be read', 'NotReadableError')) : alt.call(this); }; });
+  await page.locator('#bNeu').click(); await page.locator('#aStand').waitFor();
+  await page.evaluate(() => { Blob.prototype.arrayBuffer = window.__altBuffer; window.__altValues = FileSystemDirectoryHandle.prototype.values; FileSystemDirectoryHandle.prototype.values = function(){ throw new DOMException('gone', 'NotFoundError'); }; });
+  await page.locator('#bNeu').click(); await page.getByText('Projekt nicht lesbar').waitFor();
+  assert.match(await page.locator('#inhalt').textContent(), /umbenannt oder verschoben/);
+  await page.evaluate(() => { FileSystemDirectoryHandle.prototype.values = window.__altValues; });
+  await page.locator('#bNeu').click(); await page.locator('nav.tabs').waitFor();
+
+  // 1.18.2: km bleiben bei „Auswertung / Bericht“ sichtbar (sie zählen mit); Löschen fragt auch ohne Stunden und km nach
+  await reiter('zeiten'); await page.locator('#zNeu').click();
+  const neueZeile = page.locator('#zRows tr').last();
+  await neueZeile.locator('[data-f="km"]').fill('12'); await neueZeile.locator('[data-f="art"]').selectOption('buero');
+  assert.equal(await neueZeile.locator('[data-f="km"]').inputValue(), '12'); assert.equal(await neueZeile.locator('[data-f="spesen"]').count(), 0);
+  await neueZeile.locator('[data-f="km"]').fill(''); await neueZeile.locator('[data-f="notiz"]').fill('Hotel');
+  let loeschen = ''; page.once('dialog', d => { loeschen = d.message(); d.accept(); });
+  await neueZeile.locator('[data-weg]').click(); assert.match(loeschen, /löschen\?/);
+  await page.waitForFunction(() => /^✓ gespeichert in/.test(document.getElementById('status').textContent));
+
   const breit = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(breit <= 1, 'keine waagrechte Bildlaufleiste (' + breit + ' px)');
   assert.deepEqual(errors, [], 'keine Fehler in der Konsole');
