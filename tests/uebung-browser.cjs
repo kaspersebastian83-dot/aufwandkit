@@ -105,7 +105,8 @@ let browser, server, altRoot = '';
   await griffe([], null);
   const bild = async () => page.evaluate(() => {
     const b = document.body.cloneNode(true); b.querySelector('#wasserzeichen').remove(); b.querySelectorAll('script').forEach(x => x.remove());   // nur die Seite, nicht der Programmtext
-    return b.innerHTML.replace(/1\.18\.[01]/g, 'X').replace(/\/(alt|aufwandkit)\//g, '/APP/');
+    // gewollte Unterschiede seit 1.18.2: „1 Eintrag“ statt „1 Einträge“; Statuszeile beim Öffnen geleert (leeres class)
+    return b.innerHTML.replace(/1\.18\.\d+/g, 'X').replace('>1 Einträge ·', '>1 Eintrag ·').replace(/ class="">/g, '>').replace(/\/(alt|aufwandkit)\//g, '/APP/');
   });
   await oeffnen(PROJ); const neuMitProjekt = await bild(), neuIdb = await idb();
   assert.equal(await band(), null, 'normales Archiv: kein Band');

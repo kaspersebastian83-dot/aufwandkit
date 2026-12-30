@@ -30,7 +30,7 @@
   function parse(s,identity){
     if(!s.exists)return null;
     let o;try{o=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(s.bytes).replace(/^\uFEFF/,''));}
-    catch(e){throw error('invalid','Zeitdatei ist nicht lesbar: '+e.message+'. Nicht überschrieben.');}
+    catch(_){throw error('invalid','Zeitdatei ist nicht lesbar: Inhalt beschädigt. Nicht überschrieben.');}
     return validate(o,identity);
   }
   async function raw(dir,name){

@@ -265,11 +265,11 @@ console.log('BelegKit Logik: alle Prüfungen bestanden');
   assert.equal(K.reduce((a, k) => a + k.anzahl, 0), 3, 'Rückstellprobe nicht gezählt');
   assert.ok(!K.some(k => /rückstellprobe/i.test(k.key)));
   const info = AW.labelkitInfo(daten);
-  assert.deepEqual(plain(info), { pn98: 2, sonstige: 4, pn98OhneProbe: 1, rueckstell: 1, storniert: [] });
+  assert.deepEqual(plain(info), { pn98: 2, sonstige: 4, pn98OhneProbe: 1, rueckstell: 1, inMischprobe: 0, storniert: [] });
   const h = AW.abrechnung({ einstellungen: E, zeiten: [], kategorien: [], berichte: [], labelkit: info }).hinweise.join('\n');
   assert.match(h, /1 Bohrkern-Rückstellprobe .*nicht als Analyse gezählt/);
   assert.match(h, /1 von 2 PN-98-Protokollen ohne verknüpfte Laborprobe/);
-  assert.deepEqual(plain(AW.labelkitInfo(null)), { pn98: 0, sonstige: 0, pn98OhneProbe: 0, rueckstell: 0, storniert: [] });
+  assert.deepEqual(plain(AW.labelkitInfo(null)), { pn98: 0, sonstige: 0, pn98OhneProbe: 0, rueckstell: 0, inMischprobe: 0, storniert: [] });
 }
 console.log('OK Bohrkerne/PN 98');
 
@@ -344,5 +344,26 @@ console.log('OK Ortstermin-Datum (B8)');
   // Mengen unverändert: das Feld ändert nichts an Titel 2
   const t2 = e => plain(AW.abrechnung({ einstellungen: E, zeiten: [], kategorien: K, berichte: [], labelkit: info, ergebnisse: e }).titel.find(x => x.nr === 2).zeilen.map(z => [z.nr, z.menge]));
   assert.deepEqual(t2(AW.ergebnisInfo(erg({ storniertMitWert: ['P5'] }), '99.9001')), t2(null));
+}
+{ // 1.18.2: Asbest-Mischprobe (LabelKit mischAus) = eine Analyse, ihre Einzelproben werden zurückgestellt; Kontaktprobe ist keine Materialprobe
+  const P = (id, o) => Object.assign({ id, _nr: id, z2: 'Raum ' + id, matrix: 'Putze / Spachtelmassen' }, o), misch = P(9, { mischAus: [1, 2, 3] });
+  const liste = [P(1), P(2), P(3), P(4), P(5, { matrix: 'Kontaktprobe' }), misch], anz = (l, key) => (AW.kategorien({ asbestProben: l }).find(x => x.key === key) || {}).anzahl;
+  assert.equal(anz(liste, 'asbest-material'), 2, 'Mischprobe + Probe 4, nicht die Einzelproben 1–3');
+  assert.equal(AW.kategorien({ asbestProben: liste }).find(x => x.key === 'asbest-sonstige').label, 'Asbest – Kontaktprobe');
+  assert.equal(AW.labelkitInfo({ asbestProben: liste }).inMischprobe, 3);
+  const aufgeloest = [...liste.slice(0, 5), Object.assign({}, misch, { storniert: { am: '2026-12-01' } })];
+  assert.equal(anz(aufgeloest, 'asbest-material'), 4, 'Mischprobe storniert: Einzelproben zählen wieder');
+  assert.equal(AW.labelkitInfo({ asbestProben: aufgeloest }).inMischprobe, 0);
+  assert.equal(anz([P(1, { storniert: true }), P(2), misch], 'asbest-material'), 1);
+  assert.equal(AW.labelkitInfo({ asbestProben: [P(1, { storniert: true }), P(2), misch] }).inMischprobe, 1, 'stornierte Einzelprobe steht schon im Storno-Hinweis');
+  const h = AW.abrechnung({ einstellungen: AW.STANDARD(), zeiten: [], kategorien: [], labelkit: AW.labelkitInfo({ asbestProben: liste }) }).hinweise;
+  assert.ok(h.some(x => /^LabelKit: 3 Asbest-Einzelproben nicht einzeln gezählt/.test(x)));
+  // Bezeichnung nennt alle Materialien, nicht nur das der ersten Probe
+  assert.equal(AW.kategorien({ proben: [{ matrix: 'Putz' }, { matrix: 'Estrich' }, { matrix: 'Putz' }] })[0].label, 'PAK – Material (Putz, Estrich)');
+}
+{ // 1.18.2: zweistelliges Jahr im Datumsfeld („26“ → 0026) wird gemeldet
+  const h = d => AW.zeiten([{ kuerzel: 'AB', eintraege: [{ datum: d, art: 'ort', stunden: '2' }] }]).hinweise.join('|');
+  assert.equal(h('0026-12-10'), 'AB: Datum „10.12.0026“ prüfen – das Jahr bitte vierstellig eintragen.');
+  assert.equal(h('2026-12-10'), ''); assert.equal(h(''), 'AB: Eintrag ohne Datum.');
 }
 console.log('OK stornierte Proben mit Laborergebnis (B1, 1.17.1)');

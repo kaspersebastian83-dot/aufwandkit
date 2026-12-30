@@ -39,7 +39,7 @@ const PROJEKT_URL = (() => {
   --sans:'IBM Plex Sans',"Segoe UI",system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){
-  :root{ --bg:#131b24; --panel:#1a2430; --panel2:#202c3a; --line:#2c3b4d; --line2:#3a4d63; --text:#e3ebf3; --muted:#93a7bc;
+  :root{ color-scheme:dark; --bg:#131b24; --panel:#1a2430; --panel2:#202c3a; --line:#2c3b4d; --line2:#3a4d63; --text:#e3ebf3; --muted:#93a7bc;
     --accent:#6fa3dc; --accent-2:#5a93d0; --accent-l:#8bb8e6; --head:#24476d; --ok:#6cc08a; --warn:#e2b34f; --err:#f07a70; --focus:#1f3247; --primary:#3a73b3; --primary-h:#4a84c4; --shadow:0 1px 3px rgba(0,0,0,.35); }
 }
 *{box-sizing:border-box}
@@ -59,7 +59,7 @@ button.route.hat{border-color:#2e7d4f;color:#2e7d4f}
 #dlg .routeform .voll{grid-column:1/-1}
 button.x:hover{color:var(--err)}
 button.link{border:0;background:none;color:var(--accent);padding:0;text-decoration:underline}
-input[type=text],input[type=search],input[type=date],select,textarea{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 7px;min-width:0}
+input[type=text],input[type=search],input[type=date],input[type=url],select,textarea{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 7px;min-width:0}
 textarea{width:100%;resize:vertical}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 code,.mono{font-family:var(--mono);font-size:12.5px}
@@ -139,6 +139,8 @@ table.abr tr.summe td,table.abr tfoot td{font-weight:600}
 #dlgBack{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:50}
 #dlgBack.show{display:flex}
 #dlg{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:min(680px,94vw);max-height:90vh;overflow:auto}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:10px} dialog button{margin:2px 6px 4px 0}
+#dlg a{color:var(--accent)}
 #dlg h3{margin:0 0 8px} #dlg td{padding:4px 10px 4px 0;font-size:13px} #dlg .btns{display:flex;justify-content:flex-end;margin-top:10px}
 #wasserzeichen{position:fixed;inset:0;z-index:-1;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:.07}
 @media (prefers-color-scheme: dark){ #wasserzeichen{opacity:.09} }
@@ -235,7 +237,7 @@ const AW = (() => {
   /* ---------- Proben aus LabelKit ----------
      Je Liste eine Analyse; Einteilung wie LabelKits Textbausteine (Wischprobe ↔ Material, DepV-Mischprobe, Parameter der sonstigen Proben).
      Sonstige Proben: je Parameter eine Analyse (eigene Kategorie, eigene Position zuordenbar). */
-  const ASBEST_KEIN_MATERIAL = ['wischprobe', 'wasser', 'luft (raumluft)', 'sonstige'];
+  const ASBEST_KEIN_MATERIAL = ['wischprobe', 'wasser', 'luft (raumluft)', 'kontaktprobe', 'sonstige'];
   /** Parameter einer Notiz: getrennt an ; , + und Zeilenumbruch – aber nicht innerhalb von Klammern („Schwermetalle (As, Pb, Cd)“ bleibt eins)
       und nicht an Kommas zwischen Ziffern („1,2-Dichlorethan“).
       [{key: kleingeschrieben, text: wie geschrieben}], ohne Doppelte. */
@@ -259,6 +261,10 @@ const AW = (() => {
   /* In LabelKit stornierte Probe (ab LabelKit 4.49: storniert = {am, kuerzel, grund}): keine Probe mehr, die Nummer bleibt vergeben.
      Wird nie abgerechnet (Audit Lauf 2, B1) – wie ResultKit, PlanKit, FotoKit und BerichtKit sie weglassen; jeder wahre Wert zählt als storniert. */
   const storniert = p => !!p && !!p.storniert;
+  /* Asbest-Mischprobe (LabelKit ab 5.11: mischAus = ids der Einzelproben): Das Labor untersucht nur die Mischprobe, ihre Einzelproben werden
+     zurückgestellt. Gezählt wird darum die Mischprobe, nicht zusätzlich jede Einzelprobe (1.18.2). Eine stornierte Mischprobe gilt nicht. */
+  const istMischprobe = p => !!p && Array.isArray(p.mischAus) && p.mischAus.length > 0;
+  const inMischprobe = liste => { const ids = new Set(liste.filter(m => istMischprobe(m) && !storniert(m)).flatMap(m => m.mischAus)); return p => !storniert(p) && !istMischprobe(p) && ids.has(p.id); };
   /** Listen der LabelKit-Datei, aus denen Titel 2 zählt, mit dem Namen für Hinweise. */
   const LK_LISTEN = [['proben', 'PAK'], ['chloridProben', 'Chlorid'], ['asbestProben', 'Asbest'], ['sonstigeProben', 'Sonstige'], ['brandgeruchProben', 'Brandgeruch']];
   /** Probennummer wie LabelKit (_nr, ältere Chlorid-Dateien chloridNr) – nur für Hinweise. */
@@ -272,7 +278,7 @@ const AW = (() => {
       .sort((a, b) => (Number(a.nr.slice(1)) || 1e9) - (Number(b.nr.slice(1)) || 1e9));
     return { pn98: L('pn98Proben').length, sonstige: L('sonstigeProben').length,
       pn98OhneProbe: L('pn98Proben').filter(p => !quellen.has(t(p.id))).length, rueckstell: L('sonstigeProben').filter(p => rueckstell(p) && !storniert(p)).length,
-      storniert: sto };
+      inMischprobe: L('asbestProben').filter(inMischprobe(L('asbestProben'))).length, storniert: sto };
   }
   /** ResultKit-Übernahme (_Ergebnisse.json), nur gelesen – für den Storno-Hinweis (Audit Lauf 2, B1).
       null = keine gültige Übernahme dieses Projekts. storniertMitWert (ab ResultKit 2.6.0): in LabelKit stornierte Proben, für die ein
@@ -297,20 +303,25 @@ const AW = (() => {
       : ' Wurde eine davon doch analysiert und soll berechnet werden: in LabelKit das Storno aufheben.' + (lw.da ? ' Ob eine davon ein Laborergebnis hat, zeigt ResultKit nach „Erneut übernehmen“.' : '');
     return { mit, rest };
   }
+  /** Satz zu den Einzelproben in Mischproben (Abrechnung und Karte „Proben“) */
+  const mischText = n => `${n} Asbest-Einzelprobe${n === 1 ? '' : 'n'} nicht einzeln gezählt – das Labor untersucht sie zusammen als Mischprobe. Hat es nach einem positiven Befund doch einzeln untersucht, diese Analysen von Hand ergänzen.`;
   function kategorien(daten){
     const d = daten && typeof daten === 'object' ? daten : {}, k = new Map();
     /* „ohne Bezeichnung“ wie LabelKits eigene Prüfung: Raum/Ort (z2), bei Bohrkernen die BK-Bezeichnung */
     const bezeichnet = p => p.matrix === 'Bohrkern' ? !!(t(p.bkBez) || t(p.z2) || t(p.z3)) : !!(t(p.z2) || t(p.z3));
-    const add = (key, label, p) => { const e = k.get(key) || { key, label, anzahl: 0, ohneBezeichnung: 0 }; e.anzahl++;
+    /* art: Matrix für die Bezeichnung – alle vorkommenden, nicht nur die der ersten Probe */
+    const arten = new Map(), mitArt = (key, art, wie) => { const a = arten.get(key) || new Set(); if (art) a.add(art); arten.set(key, a); return wie([...a].join(', ')); };
+    const add = (key, label, p) => { const e = k.get(key) || { key, label, anzahl: 0, ohneBezeichnung: 0 }; e.anzahl++; e.label = label;
       if (p && !bezeichnet(p)) e.ohneBezeichnung++; k.set(key, e); };
     const L = n => (Array.isArray(d[n]) ? d[n] : []).filter(p => !storniert(p));   // stornierte Proben zählen nie (B1)
-    L('proben').forEach(p => p.matrix === 'Wischprobe' ? add('pak-wisch', 'PAK – Wischproben', p) : add('pak-material', 'PAK – Material' + (t(p.matrix) ? ' (' + t(p.matrix) + ')' : ''), p));
+    L('proben').forEach(p => p.matrix === 'Wischprobe' ? add('pak-wisch', 'PAK – Wischproben', p) : add('pak-material', mitArt('pak-material', t(p.matrix), a => 'PAK – Material' + (a ? ' (' + a + ')' : '')), p));
     L('chloridProben').forEach(p => {
       p.matrix === 'Wischprobe' ? add('chlorid-wisch', 'Chlorid – Wischproben', p) : add('chlorid-material', 'Chlorid – Material', p);
       if (p.loeschpulverparameter) add('chlorid-loeschpulver', 'Löschpulverparameter (Ammonium, Sulfat, Orthophosphat)', p);
     });
-    L('asbestProben').forEach(p => ASBEST_KEIN_MATERIAL.includes(t(p.matrix).toLocaleLowerCase('de-DE')) || !t(p.matrix)
-      ? add('asbest-sonstige', 'Asbest – ' + (t(p.matrix) || 'ohne Matrix'), p) : add('asbest-material', 'Asbest – Materialproben', p));
+    const zurueck = inMischprobe(L('asbestProben'));
+    L('asbestProben').filter(p => !zurueck(p)).forEach(p => ASBEST_KEIN_MATERIAL.includes(t(p.matrix).toLocaleLowerCase('de-DE')) || !t(p.matrix)
+      ? add('asbest-sonstige', mitArt('asbest-sonstige', t(p.matrix) || 'ohne Matrix', a => 'Asbest – ' + a), p) : add('asbest-material', 'Asbest – Materialproben', p));
     L('sonstigeProben').forEach(p => {
       if (rueckstell(p)) return;
       // Je Parameter eine Analyse (das Labor rechnet je Parameter ab): „PCB, Schwermetalle“ = 1× PCB + 1× Schwermetalle.
@@ -342,6 +353,7 @@ const AW = (() => {
       sum[rolleKurz(e.rolle) + art] += h; sum.km += km; sum.spesen += sp; sum.hotelAnzahl += ha; sum.hotelBetrag += hb;
       if (art === 1 && wann) sum.ortstermine.add(wann);
       if (!wann) hinweise.push(`${wer}: Eintrag ohne Datum.`);
+      else if (!jahrOk(wann)) hinweise.push(`${wer}: Datum „${datumDe(wann)}“ prüfen – das Jahr bitte vierstellig eintragen.`);   // „26“ im Datumsfeld wird 0026
       if (art === 1 && !h) hinweise.push(`${wer} ${datumDe(wann)}: Ortstermin ohne Stunden.`);
       if (art === 3 && (km || sp || ha)) hinweise.push(`${wer} ${datumDe(wann)}: km/Spesen/Übernachtung bei „Auswertung / Bericht“ – gehören zum Ortstermin (Titel 1).`);
       if (ha && !hb) hinweise.push(`${wer} ${datumDe(wann)}: Übernachtung ohne Betrag lt. Beleg.`);
@@ -360,6 +372,8 @@ const AW = (() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(o) || !Number.isFinite(Date.parse(o)) || new Date(o).toISOString().slice(0, 10) !== o) return heute;
     return (eintraege || []).some(e => e && e.art !== 'buero' && t(e.datum) === o) ? heute : o;
   }
+  /** Jahr plausibel? Leer gilt hier als in Ordnung (eigener Hinweis „ohne Datum“). */
+  const jahrOk = iso => { const m = /^(\d{4})-/.exec(t(iso)); return !t(iso) || !!m && +m[1] >= 2000 && +m[1] <= 2100; };
   function datumDe(iso){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t(iso)); return m ? `${m[3]}.${m[2]}.${m[1]}` : t(iso); }
   /** „am 28.07. und 21.08.2026“ / „am 28.07.2026“ / über Jahresgrenze voll ausgeschrieben. */
   function terminText(daten){
@@ -423,7 +437,7 @@ const AW = (() => {
     for (const k of o.kategorien || []){
       const ziel = (E.zuordnung || {})[k.key];
       if (ziel === '-') continue;
-      if (!ziel || !P(ziel)){ hinweise.push(`${k.label}: ${k.anzahl} Probe${k.anzahl === 1 ? '' : 'n'} keiner Position zugeordnet – in den Einstellungen zuordnen oder „nicht abrechnen“ wählen.`); continue; }
+      if (!ziel || !P(ziel)){ hinweise.push(`${k.label}: ${k.anzahl} Probe${k.anzahl === 1 ? '' : 'n'} keiner Position zugeordnet – unter „Proben“ zuordnen oder „nicht abrechnen“ wählen.`); continue; }
       const e = jePos.get(ziel) || { menge: 0, teile: [] }; e.menge += k.anzahl; e.teile.push(`${k.anzahl} ${k.label}`); jePos.set(ziel, e);
       if (k.ohneBezeichnung) hinweise.push(`${k.label}: ${k.ohneBezeichnung} Zeile${k.ohneBezeichnung === 1 ? '' : 'n'} in LabelKit ohne Bezeichnung – leere Zeilen?`);
     }
@@ -434,6 +448,7 @@ const AW = (() => {
       if (st.mit) hinweise.push('LabelKit/ResultKit: ' + st.mit);
       hinweise.push(`LabelKit: ${n} stornierte Probe${n === 1 ? '' : 'n'} nicht abgerechnet (${lk.storniert.map(x => (x.nr ? x.nr + ' ' : '') + x.liste).join(', ')}).${st.rest}`); }
     if (lk.rueckstell) hinweise.push(`LabelKit: ${lk.rueckstell} Bohrkern-Rückstellprobe${lk.rueckstell === 1 ? '' : 'n'} (nur gesägt und aufbewahrt) nicht als Analyse gezählt.`);
+    if (lk.inMischprobe) hinweise.push('LabelKit: ' + mischText(lk.inMischprobe));
     if (lk.pn98 && lk.sonstige && lk.pn98OhneProbe) hinweise.push(`LabelKit: ${lk.pn98OhneProbe} von ${lk.pn98} PN-98-Protokoll${lk.pn98 === 1 ? '' : 'en'} ohne verknüpfte Laborprobe („→ Laborproben anlegen“ im Reiter PN 98) – PN-98-Protokolle selbst werden nicht gezählt. Sind diese Proben von Hand unter „Sonstige“ erfasst, passt es.`);
     if (lk.pn98 && !lk.sonstige) hinweise.push(`LabelKit: ${lk.pn98} PN-98-Protokoll${lk.pn98 === 1 ? '' : 'e'}, aber keine Proben unter „Sonstige“ – PN-98-Protokolle selbst werden nicht als Analyse gezählt. Sind die Laborproben in LabelKit erfasst?`);
     zeile('sv3', s.sv3, 'Zeiten (Auswertung / Bericht)'); zeile('pn3', s.pn3, 'Zeiten (Auswertung / Bericht)');
@@ -499,14 +514,15 @@ const AW = (() => {
   const kuerzelOk = k => /^[A-Za-zÄÖÜäöü]{1,6}$/.test(t(k));
   /** Zählt als Foto: Bilddatei, aber keine versteckte Datei („._IMG.jpg“ vom Mac, „.~…“) und keine Zwischendatei von FotoKit („umb-tmp_…“). */
   const fotoDatei = n => /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)$/i.test(str(n)) && !/^(\.|~|umb-tmp_)/i.test(str(n));
-  return { STANDARD, TITEL, ARTEN, ROLLEN, einstellungen, kategorien, labelkitInfo, ergebnisInfo, stornoTexte, zeiten, ortsterminDatum, terminText, datumDe, appXml, wordSeitenPlausibel, pdfSeiten, abrechnung, tsv, csv, dateiname, zahl, fmt, euro, geld, kuerzelOk, fotoDatei };
+  return { STANDARD, TITEL, ARTEN, ROLLEN, einstellungen, kategorien, labelkitInfo, ergebnisInfo, stornoTexte, mischText, zeiten, ortsterminDatum, terminText, datumDe, jahrOk, appXml, wordSeitenPlausibel, pdfSeiten, abrechnung, tsv, csv, dateiname, zahl, fmt, euro, geld, kuerzelOk, fotoDatei };
 })();
 /* AUFWAND-LOGIK-ENDE */
 /* ---------- Oberfläche ---------- */
 const APP_NAME = 'BelegKit';   // Anzeigename (früher „AufwandKit“) – Webadresse, Dateinamen und gespeicherte Einstellungen behalten den alten Namen
-const APP_VERSION = '1.18.1';
-const APP_DATE = '2026-12-04';
+const APP_VERSION = '1.18.2';
+const APP_DATE = '2026-12-29';
 const CHANGELOG = [
+  ['1.18.2', '29.12.2026', 'Asbest-Mischproben aus LabelKit zählen als eine Analyse: Bisher wurden zusätzlich alle Einzelproben gezählt, die das Labor nur zurückstellt. Ein Hinweis nennt sie. Kontaktproben zählen nicht mehr als Materialproben. Die Seitenzahl eines Berichts steht auch dann in der Abrechnung, wenn man sofort auf den Reiter „Abrechnung“ klickt. Geänderte Einstellungen gehen nicht mehr still verloren: Es steht „noch nicht gespeichert“ da, und vor „Neu einlesen“ oder „Projekt wechseln“ wird gefragt. Ist eine PDF gesperrt oder der Projektordner weg, bleibt BelegKit nicht mehr bei „Wird gelesen …“ stehen. Bei „Auswertung / Bericht“ bleiben schon eingetragene km, Spesen und Übernachtungen sichtbar, weil sie mitzählen. Ein Datum mit zweistelligem Jahr („26“ wird 0026) wird gemeldet. Löschen fragt auch bei Einträgen nach, die nur Übernachtung, Spesen oder Bemerkung haben. Dazu verständlichere Meldungen und lesbare Fenster bei dunkler Anzeige.'],
   ['1.18.1', '04.12.2026', 'Übung: Solange die Projektzentrale in der Übung ist (Handbuch „Lernen durch Machen“, „Abrechnung mit BelegKit“) und BelegKit im Übungsordner arbeitet, steht oben ein rotes Band „ÜBUNG – du arbeitest im Übungsordner“ mit einem Link zur Projektzentrale. Deine echten Projekte siehst du nach „Übung beenden“ in der Projektzentrale (ein schon offenes BelegKit-Fenster danach neu laden). BelegKit liest dafür nur – es beendet die Übung nicht und ändert nichts an ihr. Ohne Übung ist alles wie bisher.'],
   ['1.18.0', '27.11.2026', 'Fotos in Unterordnern von „Fotos“ zählen mit (zu FotoKit 2.7.0, dort bleiben die Fotos in ihren Unterordnern, „Fotos übernehmen“ gibt es nicht mehr): gezählt werden die Bilder direkt in „Fotos“ und in jedem Unterordner davon – eine Ebene, Ordner mit „_“ oder „.“ vorn nicht (also nicht „_aussortiert“, „_Originale“) –, ohne die in FotoKit aussortierten. Bisher zählten nur die Fotos direkt in „Fotos“; für Unterordner stand nur ein Hinweis. Bilder in tieferen Ordnern zeigt FotoKit nicht – sie zählen nicht, ein Hinweis nennt sie.'],
   ['1.17.2', '20.11.2026', 'Anschreiben aus BüroKit („Anschreiben_1. Mitteilung_Auftraggeber.docx“ in „Mitteilungen“) stehen nicht mehr unter „Berichte“ – sie sind keine Berichtsseiten. Ein schon zur Abrechnung angekreuztes Anschreiben bleibt sichtbar (dort den Haken entfernen).'],
@@ -661,6 +677,10 @@ async function abrPfad(proj){
   const SO = typeof window !== 'undefined' ? window.SpektronOrdner : null;
   return SO ? (await SO.ort(proj.dir, 'belegkit')).pfad : ORDNER.abr;
 }
+/** Meldung des Browsers in Alltagssprache; eigene (deutsche) Meldungen bleiben. */
+function fehlerText(e){
+  return { NotFoundError: 'Ordner oder Datei nicht gefunden – umbenannt oder verschoben?', NotAllowedError: 'kein Zugriff – bitte die Seite neu laden und den Zugriff erlauben', NotReadableError: 'gerade nicht lesbar – vielleicht in einem anderen Programm geöffnet', SyntaxError: 'Inhalt beschädigt' }[e && e.name] || String(e && e.message || e);
+}
 async function liesJson(dir, name){
   if (!dir) return null;
   try{
@@ -669,7 +689,7 @@ async function liesJson(dir, name){
     const f = await h.getFile(), text = await f.text();
     if (!text.trim()) return null;   // leer = ein früheres Anlegen ist gescheitert („create“ legt die Datei sofort an) – wie nicht vorhanden
     return { daten: JSON.parse(text), datei: f, text };
-  }catch(e){ throw new Error(`„${name}“ ist nicht lesbar (${e.message}) – wird nicht überschrieben. Bitte Zugriff und Datei prüfen und erneut versuchen.`); }
+  }catch(e){ throw new Error(`„${name}“ ist nicht lesbar (${fehlerText(e)}) – wird nicht überschrieben. Bitte Zugriff und Datei prüfen und erneut versuchen.`); }
 }
 
 /** JSON-Datei frisch lesen, mit aendern(daten) ändern und schreiben (Prüfbericht 29.10., F10). Direkt vor dem Schreiben wird
@@ -760,16 +780,19 @@ async function start(){
   name ? await oeffne(name) : await zeigeAuswahl();
 }
 function zeigeStart(fall, name){
+  $('bWechsel').disabled = $('bNeu').disabled = true;   // ohne Ordner bzw. Zugriff führen beide ins Leere
   $('inhalt').innerHTML = fall === 'kein'
     ? `<div class="leer"><h2>Archivordner wählen</h2><p>Einmal den Ordner wählen, in dem alle Projektordner liegen (im Büro <code>C:\\daten\\Mosaik Archivordner</code>). Am einfachsten über die Projektzentrale – dann kennt BelegKit ihn schon.</p><button class="primary" id="bArchiv">Archivordner wählen …</button></div>`
     : `<div class="leer"><h2>Zugriff erlauben</h2><p>Der Browser fragt nach jedem Neustart einmal, ob BelegKit auf <code>${esc(A.archiv.name)}</code> zugreifen darf.</p><button class="primary" id="bErlauben">Zugriff erlauben${name ? ' und ' + esc(name) + ' öffnen' : ''}</button></div>`;
   const b = $('bArchiv') || $('bErlauben');
   if (b) b.onclick = async () => {
     if (fall === 'kein'){
-      try{ A.archiv = await window.showDirectoryPicker({ mode: 'readwrite', id: 'mosaik-archiv' }); }catch(e){ return; }
-      if (parseProj(A.archiv.name)){ meldung('err', `„${esc(A.archiv.name)}“ ist ein Projektordner – bitte den Archivordner darüber wählen.`); return; }
+      let d; try{ d = await window.showDirectoryPicker({ mode: 'readwrite', id: 'mosaik-archiv' }); }catch(e){ return; }
+      if (parseProj(d.name)){ meldung('err', `„${esc(d.name)}“ ist ein Projektordner – bitte den Archivordner darüber wählen.`); return; }
+      A.archiv = d; versteckeMeldung();
       await SUITE.set('archiv', A.archiv).catch(() => {});
-    } else if ((await A.archiv.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+    } else if ((await A.archiv.requestPermission({ mode: 'readwrite' })) !== 'granted'){ meldung('err', 'Ohne Zugriff auf den Archivordner kann BelegKit nichts lesen oder speichern. Bitte noch einmal klicken und im Fenster des Browsers den Zugriff erlauben.'); return; }
+    else versteckeMeldung();
     await uebungPruefen();   // 1.18.1 (G4): nach „Zugriff erlauben“ bzw. nach der Wahl eines Ordners von Hand (anderer Ordner → Band weg)
     name ? await oeffne(name) : await zeigeAuswahl();
   };
@@ -783,13 +806,15 @@ async function zeigeAuswahl(){
   $('projekt').textContent = A.archiv.name;
   $('inhalt').innerHTML = `<div class="karte"><h2>Projekt wählen</h2><input type="search" id="pSuche" placeholder="Nummer oder Ort …" autocomplete="off">
     <div id="pListe" class="pliste"></div><p class="m">Schneller: in der Projektzentrale beim Projekt auf „Zeiten &amp; Abrechnung“.</p></div>`;
-  const zeig = () => { const q = norm($('pSuche').value.trim()); $('pListe').innerHTML = liste.filter(p => !q || norm(p.name).includes(q)).slice(0, 80)
-    .map(p => `<button class="pz" data-n="${esc(p.name)}"><b>${esc(p.nr)}</b> ${esc(p.ort)}</button>`).join('') || '<p class="m">Kein Projekt gefunden.</p>'; };
+  const zeig = () => { const q = norm($('pSuche').value.trim()), treffer = liste.filter(p => !q || norm(p.name).includes(q)); $('pListe').innerHTML = treffer.slice(0, 80)
+    .map(p => `<button class="pz" data-n="${esc(p.name)}"><b>${esc(p.nr)}</b> ${esc(p.ort)}</button>`).join('') || '<p class="m">Kein Projekt gefunden.</p>';
+    if (treffer.length > 80) $('pListe').insertAdjacentHTML('beforeend', `<p class="m" style="grid-column:1/-1">Die neuesten 80 von ${treffer.length} Projekten – ältere über Nummer oder Ort suchen.</p>`); };
   $('pSuche').oninput = zeig; zeig(); $('pSuche').focus();
   $('pListe').onclick = e => { const b = e.target.closest('button[data-n]'); if (b) oeffne(b.dataset.n); };
 }
 async function oeffne(name){
   try{ await sichereMeine(); }catch(e){ return; }   // offene Eingaben gehören noch zum bisherigen Projekt
+  status('');   // „✓ gespeichert …“ gehört zum bisherigen Projekt
   let dir; try{ dir = await A.archiv.getDirectoryHandle(name); }catch(e){ meldung('err', `Projekt „${esc(name)}“ nicht gefunden in „${esc(A.archiv.name)}“.`); await zeigeAuswahl(); return; }
   await personenLaden();
   const p = parseProj(name) || { nr: name, ort: '' };
@@ -805,15 +830,25 @@ async function oeffne(name){
 
 /** Alles frisch lesen: Einstellungen, Zeiten aller Kollegen, LabelKit, Fotos, Berichte, Projektdatei. */
 async function ladeAlles(){
+  const proj = A.proj, lauf = {};
+  try{ return await leseAlles(lauf); }
+  catch(e){   // z. B. Projektordner umbenannt, Netzlaufwerk weg: sagen, was los ist, statt bei „Wird gelesen …“ stehen zu bleiben
+    if (lauf.token !== A.laden || A.proj !== proj) return;
+    $('inhalt').innerHTML = `<div class="leer"><h2>Projekt nicht lesbar</h2><p>${esc(fehlerText(e))}</p><p>Danach „Neu einlesen“ oder „Projekt wechseln“. Gespeicherte Zeiten sind davon nicht betroffen.</p></div>`;
+    knoepfe();
+  }
+}
+async function leseAlles(lauf){
   try{ await sichereMeine(); }catch(e){ return; }   // bei Speicherfehlern Eingaben und Oberfläche erhalten
+  await A.berichtSchreib;   // gerade eingetragene Seitenzahl erst fertig speichern, sonst liest dieser Lauf noch den alten Stand
   // Erst in ein eigenes Objekt lesen und nur übernehmen, wenn kein neueres Einlesen (doppelt „Neu einlesen“, Projektwechsel) begonnen hat –
   // sonst hängen sich zwei Läufe in dieselben Listen (Stunden und Berichtsseiten doppelt, „Mehrere Zeitdateien“).
   // quellDateien: jede gelesene Quelle mit genau dem gelesenen Stand – „Stand speichern“ prüft, dass sie sich bis zum Speichern nicht
   // geändert hat, und hängt deren Prüfsummen an (nicht die einer inzwischen neueren Datei; Prüfbericht 29.10., F15).
-  const N = { quellDateien: [] }, archiv = A.archiv, proj = A.proj;
+  const N = { quellDateien: [], einstOffen: false }, archiv = A.archiv, proj = A.proj;
   const quelle = (dir, name, pfad, file) => N.quellDateien.push({ dir, name, pfad, file });
   const quelleJson = async (dir, name, pfad) => { const j = await liesJson(dir, name); quelle(dir, name, pfad, j ? j.datei : null); return j; };
-  const token = ++A.laden, aktuell = () => token === A.laden && A.proj === proj;
+  const token = lauf.token = ++A.laden, aktuell = () => token === A.laden && A.proj === proj;
   // Neues Projekt: Berichte und Angaben des vorigen bis zum Ende des Einlesens weder zeigen noch speichern (speichereBericht prüft geladenFuer)
   if (A.geladenFuer !== proj){ A.berichte = []; A.alle = []; A.pdatei = { berichte: {} }; }
   $('inhalt').innerHTML = '<div class="leer"><p>Wird gelesen …</p></div>';
@@ -830,7 +865,7 @@ async function ladeAlles(){
     if (!m) continue;
     try{ const j = await TimeStore.read(abr, h.name, {projekt:proj.nr,kuerzel:m[1].toUpperCase()}); if(!j.exists)throw Error('Datei während des Lesens verschwunden');
       quelle(abr, h.name, ORDNER.abr + '/' + h.name, { size: j.bytes.length, lastModified: j.modified, arrayBuffer: async () => Uint8Array.from(j.bytes).buffer }); N.alle.push({ kuerzel: m[1].toUpperCase(), datei: h.name, eintraege: j.data.eintraege, geaendert: j.modified, revision:j.revision, daten:j.data }); }
-    catch(e){ fehler.push(e.message); N.alle.push({ kuerzel: m[1].toUpperCase(), datei: h.name, eintraege: [], defekt: true }); try{ quelle(abr, h.name, ORDNER.abr + '/' + h.name, await h.getFile()); }catch(_){} }
+    catch(e){ fehler.push(e.message.includes(h.name) ? e.message : `„${h.name}“: ${e.message}`); N.alle.push({ kuerzel: m[1].toUpperCase(), datei: h.name, eintraege: [], defekt: true }); try{ quelle(abr, h.name, ORDNER.abr + '/' + h.name, await h.getFile()); }catch(_){} }
   }
   try{ const j = await quelleJson(abr, PROJ_DATEI, ORDNER.abr+'/'+PROJ_DATEI); N.pdatei = j && j.daten && typeof j.daten === 'object' ? Object.assign({ berichte: {} }, j.daten) : { berichte: {} }; N.pdateiGesperrt = false; }
   catch(e){ fehler.push(e.message); quellen.push(`Berichtsangaben nicht lesbar – angekreuzte Berichte und Seitenzahlen fehlen: ${e.message}`); N.pdatei = { berichte: {} }; N.pdateiGesperrt = true; }
@@ -847,7 +882,7 @@ async function ladeAlles(){
     if (SOL && SOL.labelkitWahl){ const w = await SOL.labelkitWahl(lab, proj.name); best = w.datei ? w.datei.file : null; N.labelkitFremd = w.fremd; }
     else for await (const h of lab.values()) if (h.kind === 'file' && /_Daten\.json$/i.test(h.name)){ const f = await h.getFile(); if (!best || f.lastModified > best.lastModified) best = f; }   // ohne Modul (Testausschnitte)
     if (best){ quelle(lab, best.name, ORDNER.lab + '/' + best.name, best); try{ const daten = JSON.parse(await best.text()); N.labelkit = { datei: best, daten, kategorien: AW.kategorien(daten) }; }
-      catch(e){ fehler.push(`„${best.name}“ ist nicht lesbar: ${e.message}`); quellen.push(`LabelKit-Datei „${best.name}“ ist nicht lesbar – Titel 2 (Labor) fehlt.`); } }
+      catch(e){ fehler.push(`„${best.name}“ ist nicht lesbar: ${fehlerText(e)}`); quellen.push(`LabelKit-Datei „${best.name}“ ist nicht lesbar – Titel 2 (Labor) fehlt.`); } }
   }
   // ResultKit-Übernahme: nur gelesen, für den Storno-Hinweis (B1). Nicht unter den Quellen des Stands – BüroKit kennt ihren Ort
   // noch nicht (offener Punkt Lauf 3); Abrechnungsmengen hängen nicht daran. Nicht lesbar → wie keine Übernahme, aber als Hinweis,
@@ -877,7 +912,7 @@ async function ladeAlles(){
               if (t) tieferHier.push(`${h.name}/${x.name} (${t})`);
             }
           }
-        }catch(e){ fh.push(`Der Ordner „Fotos/${h.name}“ ist nicht lesbar – seine Bilder sind nicht gezählt (${e.message}).`); continue; }
+        }catch(e){ fh.push(`Der Ordner „Fotos/${h.name}“ ist nicht lesbar – seine Bilder sind nicht gezählt (${fehlerText(e)}).`); continue; }
         namen.push(...hier); tiefer.push(...tieferHier);
         if (hier.length) unterOrdner.push(`${h.name} (${hier.length})`);
       }
@@ -910,7 +945,7 @@ async function ladeAlles(){
       for (const h of e.dateien){
         const f = await h.getFile(); quelle(mi, h.name, ORDNER.mitteil + '/' + h.name, f);
         if (/\.docx$/i.test(h.name)) b.word = AW.appXml(await zipEintrag(f, 'docProps/app.xml').catch(() => null));
-        if (/\.pdf$/i.test(h.name)) b.pdf = f.size < 80e6 ? AW.pdfSeiten(new TextDecoder('latin1').decode(await f.arrayBuffer())) : null;
+        if (/\.pdf$/i.test(h.name)) b.pdf = f.size < 80e6 ? await f.arrayBuffer().then(x => AW.pdfSeiten(new TextDecoder('latin1').decode(x)), () => null) : null;   // gesperrte PDF: nur ohne Vorschlag, nicht das ganze Projekt
       }
       N.berichte.push(b);
     }
@@ -983,7 +1018,7 @@ async function speichereMeine(){
   }
   let f=A.alle.find(x=>x.kuerzel===kz);
   if(!f){f={kuerzel:kz,datei:name};A.alle.push(f);}
-  Object.assign(f,{eintraege:JSON.parse(JSON.stringify(result.data.eintraege)),daten:result.data,revision:result.revision,defekt:false});
+  Object.assign(f,{eintraege:JSON.parse(JSON.stringify(result.data.eintraege)),daten:result.data,revision:result.revision,geaendert:Date.now(),defekt:false});
   A.meineDefekt=false;meineGespeichert=stand;
   if(wiederherstellen&&A.tab==='zeiten')zeichneZeiten();
   status('✓ gespeichert in „'+(A.abrPfad||ORDNER.abr)+'/'+name+'“','ok');   // tatsächlicher Ort (seit dem Umzug „_Spektron/BelegKit“)
@@ -1060,14 +1095,18 @@ async function pruefeZeitFassungen(){
 async function speichereBericht(stamm, patch){
   if (A.geladenFuer !== A.proj){ status('Das Projekt wird noch gelesen – bitte gleich noch einmal.', 'err'); return; }
   if (A.pdateiGesperrt){ status(`„${PROJ_DATEI}“ ist nicht lesbar und wird nicht überschrieben.`, 'err'); return; }
-  const proj = A.proj, kz = A.kz.toUpperCase(), abr = await bereich(proj, 'belegkit', true);
-  const o = await jsonAendern(abr, PROJ_DATEI, daten => {
+  const proj = A.proj, kz = A.kz.toUpperCase();
+  status('… wird gespeichert');
+  const lauf = (async () => jsonAendern(await bereich(proj, 'belegkit', true), PROJ_DATEI, daten => {
     const o = Object.assign({ format: 'aufwandkit-projekt', version: 1, hinweis: 'Angaben zur Abrechnung dieses Projekts (BelegKit). Bitte nicht löschen.', berichte: {} }, daten);
     o.berichte = Object.assign({}, o.berichte); o.berichte[stamm] = Object.assign({}, o.berichte[stamm], patch, { geaendert: new Date().toISOString(), von: kz });
     o.geaendert = new Date().toISOString(); o.geaendertMit = APP_NAME + ' ' + APP_VERSION;
     return o;
-  });
-  if (A.proj === proj){ A.pdatei = o; status('✓ gespeichert', 'ok'); }   // inzwischen anderes Projekt: dessen Anzeige bleibt unberührt
+  }))();
+  A.berichtSchreib = lauf.catch(() => {});
+  const o = await lauf;
+  if (A.proj === proj){ A.pdatei = o; status('✓ gespeichert', 'ok');   // inzwischen anderes Projekt: dessen Anzeige bleibt unberührt
+    if (A.tab === 'abrechnung' && $('aStand')) zeichneAbrechnung(); }   // Seitenzahl eingetragen und gleich auf „Abrechnung“ geklickt: dort nachziehen
 }
 /** Zuordnung einer Probenart: Datei frisch lesen, nur diesen Eintrag ändern, schreiben – so gehen Preise oder Zuordnungen,
    die ein Kollege inzwischen gespeichert hat, nicht verloren (bisher wurde der ganze beim Öffnen gelesene Stand zurückgeschrieben). */
@@ -1094,14 +1133,19 @@ async function speichereEinst(){
   // Hat jemand die Einstellungen seit dem Einlesen gespeichert? Dann nicht still überschreiben.
   const cur = await liesJson(A.archiv, EINST_DATEI), stand = cur && cur.daten && cur.daten.geaendert || null;
   if (stand && stand !== (A.einstStand || null) && !confirm(`Die Einstellungen wurden inzwischen gespeichert${cur.daten.geaendertVon && cur.daten.geaendertVon !== A.kz.toUpperCase() ? ' von ' + cur.daten.geaendertVon : ''} (${zeitDe(stand)}).\n\nTrotzdem mit Ihrem Stand überschreiben? Abbrechen und „Neu einlesen“ zeigt den neuen Stand.`)) return false;
+  A.einstOffen = false;   // was ab hier noch geändert wird, setzt es wieder
   const o = Object.assign({}, A.einst, { format: 'aufwandkit-einstellungen', version: 1, hinweis: 'Positionen und Sätze für BelegKit – gilt für alle Projekte und alle Kollegen. Bitte nicht löschen.',
     geaendert: new Date().toISOString(), geaendertVon: A.kz.toUpperCase(), geaendertMit: APP_NAME + ' ' + APP_VERSION });
-  await schreibJson(A.archiv, EINST_DATEI, o); A.einstAusDatei = true; A.einstGeaendert = o; A.einstStand = o.geaendert;
+  try{ await schreibJson(A.archiv, EINST_DATEI, o); }catch(e){ A.einstOffen = true; throw e; }
+  A.einstAusDatei = true; A.einstGeaendert = o; A.einstStand = o.geaendert;
   status(`✓ Einstellungen gespeichert („${EINST_DATEI}“ im Archivordner)`, 'ok'); return true;
 }
 
 /* ---------- Zeichnen ---------- */
 const TABS = [['zeiten', 'Meine Zeiten'], ['proben', 'Proben'], ['bericht', 'Bericht & Fotos'], ['abrechnung', 'Abrechnung'], ['einst', 'Einstellungen']];
+const EINST_OFFEN = 'Die Einstellungen sind geändert, aber noch nicht gespeichert';
+/** Vor dem Neulesen oder Projektwechsel: geänderte Einstellungen nicht still verwerfen. */
+const einstVerwerfen = () => !A.einstOffen || confirm(EINST_OFFEN + '. Änderungen verwerfen?');
 function knoepfe(){ $('bWechsel').disabled = !A.archiv; $('bNeu').disabled = !A.proj; }
 /** Projektdaten aus _Projekt.json (nur Anzeige): Objekt, Auftraggeber, Schaden-Nr. */
 function projektdaten(){
@@ -1141,7 +1185,7 @@ function zeichneZeiten(){
   const tb = $('zRows');
   tb.oninput = tb.onchange = e => { const el = e.target, i = +el.closest('tr').dataset.i, f = el.dataset.f; if (!f || A.meine[i][f] === el.value) return; A.meine[i][f] = el.value;   /* „change“ beim Verlassen eines schon gespeicherten Felds löst keine zweite Speicherung aus */ if (f === 'art') zeichneZeiten(); meineGeaendert(); };
   tb.onclick = e => { const r = e.target.closest('button[data-route]'); if (r){ routeDialog(+r.dataset.route); return; } const b = e.target.closest('button[data-weg]'); if (!b) return; const i = +b.dataset.weg, x = A.meine[i];
-    if ((x.stunden || x.km) && !confirm(`Eintrag vom ${AW.datumDe(x.datum)} löschen?`)) return; A.meine.splice(i, 1); zeichneZeiten(); meineGeaendert(); };
+    if (['stunden', 'km', 'spesen', 'hotelAnzahl', 'hotelBetrag', 'notiz', 'route'].some(f => String(x[f] ?? '').trim()) && !confirm(`Eintrag vom ${AW.datumDe(x.datum)} löschen?`)) return; A.meine.splice(i, 1); zeichneZeiten(); meineGeaendert(); };
   $('zFassungen').onclick=pruefeZeitFassungen; $('zRetry').onclick=()=>{clearTimeout(speichernTimer);speichernTimer=null;reiheMeineEin();};
   tb.addEventListener('input', pflichtZeiten); pflichtZeiten();
   aktualisiereZeitFassungen();
@@ -1153,7 +1197,8 @@ function pflichtZeiten(){
   const tb = $('zRows'); if (!tb) return;
   for (const el of tb.querySelectorAll('input[data-f]')){
     if (!PFLICHT_ZEIT.includes(el.dataset.f)) continue;
-    const leer = !String(el.value).trim(); el.closest('td').classList.toggle('pflicht-offen', leer); el.title = leer ? 'Pflichtangabe' : '';
+    const leer = !String(el.value).trim(); const jahr = el.dataset.f === 'datum' && !AW.jahrOk(el.value);
+    el.closest('td').classList.toggle('pflicht-offen', leer || jahr); el.title = leer ? 'Pflichtangabe' : jahr ? 'Jahr bitte vierstellig eintragen' : '';
   }
 }
 /* ---------- Route in Google Maps (1.4) ----------
@@ -1197,7 +1242,7 @@ function routeDialog(i){
   $('rOk').onclick = () => {
     const w = werte(), link = $('rLink').value.trim(), km = $('rKm').value.trim();
     if (link && !MAPS_LINK.test(link)){ $('rHinweis').textContent = 'Der Link muss von Google Maps stammen (https://www.google.…/maps… oder https://maps.app.goo.gl/…).'; return; }
-    if (km && !(AW.zahl ? isFinite(AW.zahl(km)) : /^\d+([.,]\d+)?$/.test(km))){ $('rHinweis').textContent = 'km bitte als Zahl eintragen, z. B. 84,5.'; return; }
+    if (km && !(AW.zahl(km) >= 0)){ $('rHinweis').textContent = 'km bitte als Zahl eintragen, z. B. 84,5.'; return; }
     if (!w.ziel && !link){ $('rHinweis').textContent = 'Bitte ein Ziel angeben.'; return; }
     e.km = km; e.routeStart = w.start; e.routeZiel = w.ziel; e.routeRund = w.rund;
     e.route = link || routeUrl(w.start, w.ziel, w.rund);
@@ -1209,14 +1254,14 @@ function routeDialog(i){
 function zeileHtml(e, i){
   const inp = (f, w, typ) => `<input type="${typ || 'text'}" data-f="${f}" value="${esc(e[f])}" style="width:${w}"${typ ? '' : ' inputmode="decimal"'} class="${typ ? '' : 'r'}">`;
   const sel = (f, opts) => `<select data-f="${f}">${opts.map(([v, l]) => `<option value="${esc(v)}"${e[f] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const buero = e.art === 'buero';
+  const buero = e.art === 'buero', zeig = f => !buero || !!String(e[f] ?? '').trim();   // bei „Auswertung / Bericht“ nur, was noch eingetragen ist (zählt mit – sonst unsichtbar)
   return `<tr data-i="${i}"><td><input type="date" data-f="datum" value="${esc(e.datum)}"></td><td>${sel('art', Object.entries(AW.ARTEN))}</td><td>${sel('rolle', AW.ROLLEN.map(r => [r, r]))}</td>
-    <td>${inp('stunden', '64px')}</td><td class="kmzelle">${buero ? '' : inp('km', '70px') + `<button class="route${e.route ? ' hat' : ''}" data-route="${i}" title="${e.route ? 'Route ansehen oder ändern (in Google Maps nachvollziehbar)' : 'Route in Google Maps planen und km übernehmen'}">🗺${e.route ? '✓' : ''}</button>`}</td><td>${buero ? '' : inp('spesen', '56px')}</td><td>${buero ? '' : inp('hotelAnzahl', '48px')}</td><td>${buero ? '' : inp('hotelBetrag', '76px')}</td>
+    <td>${inp('stunden', '64px')}</td><td class="kmzelle">${zeig('km') ? inp('km', '70px') : ''}${buero ? '' : `<button class="route${e.route ? ' hat' : ''}" data-route="${i}" title="${e.route ? 'Route ansehen oder ändern (in Google Maps nachvollziehbar)' : 'Route in Google Maps planen und km übernehmen'}">🗺${e.route ? '✓' : ''}</button>`}</td><td>${zeig('spesen') ? inp('spesen', '56px') : ''}</td><td>${zeig('hotelAnzahl') ? inp('hotelAnzahl', '48px') : ''}</td><td>${zeig('hotelBetrag') ? inp('hotelBetrag', '76px') : ''}</td>
     <td><input type="text" data-f="notiz" value="${esc(e.notiz)}" style="width:100%;min-width:120px"></td><td><button class="x" data-weg="${i}" title="Eintrag löschen">✕</button></td></tr>`;
 }
 function zeichneKollegen(){
   const box = $('kollegen'); if (!box) return;
-  const zeilen = A.alle.filter(f => f.eintraege.length).map(f => { const z = AW.zeiten([f]).sum; return `<tr><td><b>${esc(f.kuerzel)}</b>${f.defekt ? ' <span class="warn">nicht lesbar</span>' : ''}</td><td class="r">${AW.fmt(z.sv1 + z.pn1)}</td><td class="r">${AW.fmt(z.sv3 + z.pn3)}</td><td class="r">${AW.fmt(z.km)}</td><td class="r">${AW.fmt(z.spesen)}</td><td class="r">${AW.fmt(z.hotelAnzahl)}</td><td class="m">${f.eintraege.length} Einträge${f.geaendert ? ' · Stand ' + esc(zeitDe(f.geaendert)) : ''}</td></tr>`; });
+  const zeilen = A.alle.filter(f => f.eintraege.length || f.defekt).map(f => { const z = AW.zeiten([f]).sum; return `<tr><td><b>${esc(f.kuerzel)}</b>${f.defekt ? ' <span class="warn">nicht lesbar</span>' : ''}</td><td class="r">${AW.fmt(z.sv1 + z.pn1)}</td><td class="r">${AW.fmt(z.sv3 + z.pn3)}</td><td class="r">${AW.fmt(z.km)}</td><td class="r">${AW.fmt(z.spesen)}</td><td class="r">${AW.fmt(z.hotelAnzahl)}</td><td class="m">${f.defekt ? 'Zeiten fehlen in der Abrechnung' : f.eintraege.length === 1 ? '1 Eintrag' : f.eintraege.length + ' Einträge'}${f.geaendert ? ' · Stand ' + esc(zeitDe(f.geaendert)) : ''}</td></tr>`; });
   box.innerHTML = `<h3>Alle Kollegen in diesem Projekt</h3>${zeilen.length ? `<table class="liste"><thead><tr><th>Kürzel</th><th class="r">Std. Ortstermin</th><th class="r">Std. Auswertung</th><th class="r">km</th><th class="r">Spesen</th><th class="r">Übern.</th><th></th></tr></thead><tbody>${zeilen.join('')}</tbody></table>` : '<p class="m">Noch keine Zeiten erfasst.</p>'}`;
 }
 async function setzeKuerzel(v){
@@ -1229,7 +1274,7 @@ async function setzeKuerzel(v){
 }
 
 function posOptionen(gewaehlt){
-  const lab = A.einst.positionen.filter(p => p.titel === 2 || String(p.titel) === '2');
+  const lab = A.einst.positionen.filter(p => String(p.titel) === '2' || p.key === gewaehlt);
   return `<option value=""${!gewaehlt ? ' selected' : ''}>— zuordnen —</option><option value="-"${gewaehlt === '-' ? ' selected' : ''}>nicht abrechnen</option>`
     + lab.map(p => `<option value="${esc(p.key)}"${gewaehlt === p.key ? ' selected' : ''}>${esc(p.nr || '(ohne Nr.)')} ${esc(p.text)}</option>`).join('');
 }
@@ -1241,13 +1286,15 @@ function fremdLabelkit(){
 function zeichneProben(){
   const s = $('seite'), L = A.labelkit;
   if (!L){ s.innerHTML = `<div class="karte"><h2>Proben</h2><p>${fremdLabelkit() ? esc(fremdLabelkit()) + ' Titel 2 (Labor) bleibt leer.' : `Keine LabelKit-Projektdatei (<code>…_Daten.json</code>) in „${ORDNER.lab}“.`} Proben werden in LabelKit erfasst und gespeichert.</p></div>`; return; }
-  const sto = AW.labelkitInfo(L.daten).storniert;
+  const lk = AW.labelkitInfo(L.daten), sto = lk.storniert, Z = A.einst.zuordnung || {};
+  const zugeordnet = key => Z[key] === '-' || A.einst.positionen.some(p => p.key === Z[key]);   // Position inzwischen entfernt → wieder offen
   s.innerHTML = `<div class="karte"><div class="kopfzeile"><h2>Proben aus LabelKit</h2><span class="m"><code>${esc(ORDNER.lab)}/${esc(L.datei.name)}</code> · Stand ${esc(zeitDe(L.datei.lastModified))}</span></div>
     <table class="liste"><thead><tr><th>Art der Probe / Analyse</th><th class="r">Anzahl</th><th>Position in der Rechnung</th></tr></thead><tbody>
     ${L.kategorien.map(k => `<tr><td>${esc(k.label)}${k.ohneBezeichnung ? ` <span class="m">(${k.ohneBezeichnung} ohne Bezeichnung)</span>` : ''}</td><td class="r"><b>${k.anzahl}</b></td>
-      <td><select data-kat="${esc(k.key)}" class="${(A.einst.zuordnung || {})[k.key] ? '' : 'offen'}">${posOptionen((A.einst.zuordnung || {})[k.key])}</select></td></tr>`).join('') || '<tr><td colspan="3" class="m">Keine Proben in der Datei.</td></tr>'}
+      <td><select data-kat="${esc(k.key)}" class="${zugeordnet(k.key) ? '' : 'offen'}">${posOptionen(zugeordnet(k.key) ? Z[k.key] : '')}</select></td></tr>`).join('') || '<tr><td colspan="3" class="m">Keine Proben in der Datei.</td></tr>'}
     </tbody></table>
     ${sto.length ? (st => `${st.mit ? `<p class="warn" id="stornoMitWert"><b>${esc(st.mit)}</b></p>` : ''}<p class="warn">Storniert in LabelKit – nicht gezählt: ${esc(sto.map(x => (x.nr ? x.nr + ' ' : '') + x.liste).join(', '))}.${esc(st.rest)}</p>`)(AW.stornoTexte(sto, A.ergebnisse)) : ''}
+    ${lk.inMischprobe ? `<p class="m" id="mischHinweis">${esc(AW.mischText(lk.inMischprobe))}</p>` : ''}
     <p class="m">Gezählt wird jede nicht stornierte Probe einer Liste in LabelKit (eine Analyse je Probe). Die Zuordnung gilt für alle Projekte; fehlt eine Laborposition, unter „Einstellungen“ anlegen.</p></div>`;
   s.querySelector('tbody').onchange = async e => { const sel = e.target.closest('select[data-kat]'); if (!sel) return;
     A.einst.zuordnung = Object.assign({}, A.einst.zuordnung); if (sel.value) A.einst.zuordnung[sel.dataset.kat] = sel.value; else delete A.einst.zuordnung[sel.dataset.kat];
@@ -1258,7 +1305,8 @@ function zeichneBericht(){
   const rows = A.berichte.map((b, i) => {
     const c = pb[b.stamm] || {}, w = b.word, plaus = AW.wordSeitenPlausibel(w);
     const vorschlag = [b.pdf ? `<button class="link" data-uebern="${i}" data-n="${b.pdf}">PDF: ${b.pdf} Seiten übernehmen</button>` : '',
-      w && w.seiten ? (plaus ? `<button class="link" data-uebern="${i}" data-n="${w.seiten}">Word: ${w.seiten} übernehmen</button>` : `<span class="warn" title="Word speichert die Seitenzahl nicht immer aktuell">Word meldet ${w.seiten} Seite${w.seiten === 1 ? '' : 'n'} bei ${w.woerter || '?'} Wörtern – veraltet, bitte in Word nachsehen</span>`) : ''].filter(Boolean).join(' · ');
+      w && w.seiten ? (plaus ? `<button class="link" data-uebern="${i}" data-n="${w.seiten}">Word: ${w.seiten} übernehmen</button>` : `<span class="warn" title="Word speichert die Seitenzahl nicht immer aktuell">Word meldet ${w.seiten} Seite${w.seiten === 1 ? '' : 'n'} bei ${w.woerter || '?'} Wörtern – veraltet, bitte in Word nachsehen</span>`) : '',
+      !b.pdf && b.dateien.some(n => /\.pdf$/i.test(n)) ? '<span>PDF: Seiten nicht zählbar – bitte nachsehen und eintragen</span>' : ''].filter(Boolean).join(' · ');
     return `<tr><td><input type="checkbox" data-ab="${i}" ${c.abrechnen ? 'checked' : ''}></td><td>${esc(b.stamm)}<div class="m">${b.dateien.map(esc).join(', ')}${b.anlage ? ' · Anlage' : ''}</div></td>
       <td><input type="text" inputmode="numeric" data-seiten="${i}" value="${esc(c.seiten || '')}" style="width:64px" class="r"></td><td class="m">${vorschlag || '—'}</td></tr>`;
   }).join('');
@@ -1270,7 +1318,7 @@ function zeichneBericht(){
     if (el.dataset.ab != null) await speichereBericht(A.berichte[+el.dataset.ab].stamm, { abrechnen: el.checked }).catch(x => status('Nicht gespeichert: ' + x.message, 'err'));
     if (el.dataset.seiten != null){ const v = el.value.trim(); if (v && !(AW.zahl(v) > 0)){ status('Seitenzahl: bitte eine Zahl', 'err'); return; } await speichereBericht(A.berichte[+el.dataset.seiten].stamm, { seiten: v }).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); } };
   tb.onclick = async e => { const b = e.target.closest('button[data-uebern]'); if (!b) return; const i = +b.dataset.uebern;
-    await speichereBericht(A.berichte[i].stamm, { seiten: b.dataset.n, seitenQuelle: b.textContent.startsWith('PDF') ? 'PDF gezählt' : 'Word-Angabe' }).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); zeichneBericht(); };
+    await speichereBericht(A.berichte[i].stamm, { seiten: b.dataset.n, seitenQuelle: b.textContent.startsWith('PDF') ? 'PDF gezählt' : 'Word-Angabe' }).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); if (tb.isConnected) zeichneBericht(); };   // inzwischen anderer Reiter: dort nichts überschreiben
 }
 function abrechnungJetzt(){
   const pb = A.pdatei.berichte || {}, da = new Set(A.berichte.map(b => b.stamm));
@@ -1286,6 +1334,7 @@ function abrechnungJetzt(){
 function zeichneAbrechnung(){
   const s = $('seite'), a = abrechnungJetzt(), P = A.preise;
   const hin = [...a.hinweise]; if (!A.labelkit && !hin.some(h => h.startsWith('LabelKit-Datei'))) hin.unshift(fremdLabelkit() ? fremdLabelkit() + ' Titel 2 (Labor) fehlt.' : 'Keine LabelKit-Projektdatei gefunden – Titel 2 (Labor) fehlt.');
+  if (A.einstOffen) hin.unshift(EINST_OFFEN + ' – bitte unter „Einstellungen“ speichern.');
   const tab = a.titel.map(ti => `<tbody><tr class="titel"><td>Titel ${ti.nr}</td><td colspan="${P ? 5 : 3}">${esc(ti.text).replace(/\n/g, '<br>')}</td></tr>
     ${ti.zeilen.map(x => `<tr><td class="mono">${esc(x.nr) || '<span class="warn">?</span>'}</td><td>${esc(x.text)}${x.zusatz ? ` <span class="m">(${esc(x.zusatz)})</span>` : ''}<div class="quelle">${esc(x.quelle)}</div></td>
       <td class="r"><b>${AW.fmt(x.menge)}</b></td><td>${esc(x.einheit)}</td>${P ? `<td class="r">${x.preis != null ? AW.euro(x.preis) : ''}</td><td class="r">${x.gesamt != null ? AW.euro(x.gesamt) : ''}</td>` : ''}</tr>`).join('')}
@@ -1307,6 +1356,7 @@ function zeichneAbrechnung(){
 /** Stand ablegen: JSON (vollständig, mit SHA-256 jeder Quelle) und CSV, beide nie überschreibend. */
 async function standSpeichern(a){
   if (!AW.kuerzelOk(A.kz)){ status('Bitte oben Ihr Kürzel eintragen.', 'err'); return; }
+  if (A.einstOffen) throw Error(EINST_OFFEN + ' – bitte zuerst unter „Einstellungen“ speichern.');   // das Neulesen unten würde sie verwerfen
   // Alles beim Klick festhalten: Wird währenddessen das Projekt gewechselt, gehört der Stand trotzdem vollständig zum
   // ursprünglichen Projekt, und Anzeige/Status des neuen Projekts bleiben unberührt.
   // Vor dem Ablegen alles frisch lesen und neu rechnen: Weicht das von der angezeigten Abrechnung ab (ein Kollege hat inzwischen
@@ -1371,21 +1421,24 @@ function zeichneEinst(){
     <h3>Titeltexte</h3>${[1, 2, 3].map(n => `<label class="block">Titel ${n}<textarea data-titel="${n}" rows="2">${esc(E.titel[n])}</textarea></label>`).join('')}<p class="m">Titel 1 bekommt die Ortstermine automatisch angehängt („am 28.07. und 21.08.2026“).</p>
     <h3>Personen</h3><table class="eing"><thead><tr><th>Kürzel</th><th>Name</th><th>Rolle (Vorgabe)</th><th></th></tr></thead><tbody id="ePers">${(E.personen || []).map((p, i) => `<tr data-i="${i}"><td><input type="text" data-q="kuerzel" value="${esc(p.kuerzel)}" style="width:60px"></td><td><input type="text" data-q="name" value="${esc(p.name)}"></td><td><select data-q="rolle">${AW.ROLLEN.map(r => `<option${p.rolle === r ? ' selected' : ''}>${r}</option>`).join('')}</select></td><td><button class="x" data-wegp="${i}">✕</button></td></tr>`).join('')}</tbody></table>
     <div class="zeile"><button id="ePNeu">+ Person</button></div>
-    <div class="zeile" style="margin-top:14px"><button class="primary" id="eSpeichern">Einstellungen speichern</button><span class="m">Gilt danach für alle Kollegen und Projekte.</span></div></div>`;
+    <div class="zeile" style="margin-top:14px"><button class="primary" id="eSpeichern">Einstellungen speichern</button><span class="m">Gilt danach für alle Kollegen und Projekte.</span> <b class="warn" id="eOffen"${A.einstOffen ? '' : ' hidden'}>Geändert, noch nicht gespeichert</b></div></div>`;
+  const offen = () => { A.einstOffen = true; $('eOffen').hidden = false; };
   s.oninput = s.onchange = e => { const el = e.target, tr = el.closest('tr');
+    if (el.dataset.p || el.dataset.q || el.dataset.satz || el.dataset.titel) offen();
     if (el.dataset.p){ const p = E.positionen[+tr.dataset.i]; p[el.dataset.p] = el.dataset.p === 'titel' ? +el.value : el.value; }
     else if (el.dataset.q){ E.personen[+tr.dataset.i][el.dataset.q] = el.value; }
     else if (el.dataset.satz){ E.saetze[el.dataset.satz] = el.value; }
     else if (el.dataset.titel){ E.titel[el.dataset.titel] = el.value; } };
   s.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'eLab' || b.id === 'ePNeu' || b.dataset.wegp != null) offen();
     if (b.id === 'eLab'){ E.positionen.push({ key: 'lab-' + Date.now().toString(36), titel: 2, nr: '', text: '', einheit: '', preis: '' }); zeichneEinst(); }
     else if (b.dataset.wegpos != null){ const p = E.positionen[+b.dataset.wegpos]; if (Object.values(E.zuordnung).includes(p.key) && !confirm(`„${p.text}“ ist Probenarten zugeordnet – trotzdem entfernen?`)) return;
-      E.positionen.splice(+b.dataset.wegpos, 1); for (const [k, v] of Object.entries(E.zuordnung)) if (v === p.key) delete E.zuordnung[k]; zeichneEinst(); }
+      offen(); E.positionen.splice(+b.dataset.wegpos, 1); for (const [k, v] of Object.entries(E.zuordnung)) if (v === p.key) delete E.zuordnung[k]; zeichneEinst(); }
     else if (b.id === 'ePNeu'){ E.personen.push({ kuerzel: '', name: '', rolle: 'Probenehmer' }); zeichneEinst(); }
     else if (b.dataset.wegp != null){ E.personen.splice(+b.dataset.wegp, 1); zeichneEinst(); }
     else if (b.id === 'eSpeichern'){
       if (!AW.kuerzelOk(A.kz)){ status('Bitte oben Ihr Kürzel eintragen.', 'err'); return; }
-      E.personen = E.personen.filter(p => p.kuerzel.trim()); await speichereEinst().catch(x => status('Nicht gespeichert: ' + x.message, 'err')); zeichneEinst(); } };
+      E.personen = E.personen.filter(p => p.kuerzel.trim()); await speichereEinst().catch(x => status('Nicht gespeichert: ' + x.message, 'err')); if (s.isConnected) zeichneEinst(); } };   // inzwischen anderer Reiter: dort nichts überschreiben
 }
 
 /* ---------- Meldungen ---------- */
@@ -1405,14 +1458,14 @@ function info(){
 }
 $('ver').onclick = info;
 $('hilfe').onclick = info;
-$('bWechsel').onclick = async () => { if (!A.archiv) return; try{ await sichereMeine(); }catch(e){ return; } A.proj = null; try{ PROJEKT_URL.setzen(null); }catch(e){} document.title = APP_NAME; zeigeAuswahl().catch(e => meldung('err', esc(e.message))); };
-$('bNeu').onclick = async () => { if (!A.proj) return; $('bNeu').disabled = true; try{ await ladeAlles(); }finally{ $('bNeu').disabled = !A.proj; } };
+$('bWechsel').onclick = async () => { if (!A.archiv || !einstVerwerfen()) return; try{ await sichereMeine(); }catch(e){ return; } A.proj = null; A.einstOffen = false; versteckeMeldung(); status(''); try{ PROJEKT_URL.setzen(null); }catch(e){} try{ window.MosaikLeiste && MosaikLeiste.aktualisieren(); }catch(e){} document.title = APP_NAME; zeigeAuswahl().catch(e => meldung('err', esc(fehlerText(e)))); };
+$('bNeu').onclick = async () => { if (!A.proj || !einstVerwerfen()) return; $('bNeu').disabled = true; try{ await ladeAlles(); }finally{ $('bNeu').disabled = !A.proj; } };
 
 $('kz').value = A.kz;
 $('kz').onchange = () => { const v = $('kz').value.trim(); if (!AW.kuerzelOk(v)){ status('Kürzel: 1–6 Buchstaben', 'err'); $('kz').value = A.kz; return; } setzeKuerzel(v); };
-window.addEventListener('beforeunload', e => { if (meineAenderung !== meineGespeichert || speichernTimer || $('status').textContent.startsWith('…')){ e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (meineAenderung !== meineGespeichert || speichernTimer || A.einstOffen || $('status').textContent.startsWith('…')){ e.preventDefault(); e.returnValue = ''; } });
 if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
-start().catch(e => meldung('err', 'Fehler beim Start: ' + esc(e.message)));
+start().catch(e => meldung('err', 'Fehler beim Start: ' + esc(fehlerText(e))));
 </script>
 <!-- MOSAIK-LEISTE:BEGIN -->
 <script>
