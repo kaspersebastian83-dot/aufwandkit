@@ -80,6 +80,11 @@ const DATEN = {
     // Speichern scheitert: die Liste zeigt wieder, was gilt
     await p.reiter('proben'); await p.evaluate(() => { window.jsonAendern = async () => { throw Error('gesperrt'); }; });
     await sel.selectOption('-'); await p.status(/^Nicht gespeichert: gesperrt/); assert.equal(await sel.inputValue(), 'lab-asb'); assert.equal(await p.locator('.zuordnote').count(), 0);
+    // zwei schnelle Änderungen, beide scheitern: zurück zum gespeicherten Wert, nicht zur ersten ungespeicherten Auswahl
+    const fehlversuch = await p.evaluate(async () => { let n = 0; window.jsonAendern = async () => { await new Promise(r => setTimeout(r, 60)); n++; throw Error('gesperrt'); };
+      const el = document.querySelector('select[data-kat="asbest-material"]'); for (const w of ['lab-pak', '-']){ el.value = w; el.dispatchEvent(new Event('change', { bubbles: true })); }
+      while (n < 2) await new Promise(r => setTimeout(r, 20)); await new Promise(r => setTimeout(r, 50)); return el.value; });
+    assert.equal(fehlversuch, 'lab-asb'); await p.reiter('abrechnung'); assert.match(await p.text('table.abr'), /2\.010/);
     await p.context().close();
   };
   const rolle = async () => { // 3. Kürzel nicht unter „Personen“

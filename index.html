@@ -904,7 +904,7 @@ async function leseAlles(lauf){
   catch(e){ fehler.push(e.message); quellen.push(`Einstellungen nicht lesbar – es gelten die Vorgaben (Positionen, Preise, Zuordnung der Proben): ${e.message}`); N.einst = AW.einstellungen(null); N.einstAusDatei = false; N.einstGesperrt = true; }
   const abr = await bereich(proj, 'belegkit', false);
   N.abrPfad = await abrPfad(proj);
-  N.alle = []; N.letzterStand = ''; N.standDaten = null; N.zuordVorher = {}; let standDatei = null;
+  N.alle = []; N.letzterStand = ''; N.standDaten = null; N.zuordVorher = {}; N.zuordGilt = {}; let standDatei = null;
   if (abr) for await (const h of abr.values()){
     const st = h.kind === 'file' && /^.+_Aufwand_(\d{4}-\d{2}-\d{2})(?:_(\d+))?\.json$/i.exec(h.name);   // neuester „Stand speichern“ (nur für den Hinweis fürs Büro)
     if (st){ const k = st[1] + String(+(st[2] || 1)).padStart(4, '0'); if (!N.letzterStandKey || k > N.letzterStandKey){ N.letzterStandKey = k; N.letzterStand = h.name; standDatei = h; } continue; }
@@ -1368,15 +1368,19 @@ function zeichneProben(){
     <p class="m">Gezählt wird jede nicht stornierte Probe einer Liste in LabelKit (eine Analyse je Probe). Die Zuordnung gilt für alle Projekte; fehlt eine Laborposition, unter „Einstellungen“ anlegen.</p></div>`;
   const tb = s.querySelector('tbody'), setze = async (sel, wert) => {
     const kat = sel.dataset.kat, vorher = zugeordnet(kat) ? A.einst.zuordnung[kat] : '', merk = A.zuordVorher = A.zuordVorher || {};
+    // zuletzt wirklich gespeicherter Wert, solange Änderungen dieser Zeile unterwegs sind: scheitern mehrere, gilt er wieder
+    const alle = A.zuordGilt = A.zuordGilt || {}, gilt = alle[kat] = alle[kat] || { wert: vorher, offen: 0 }; gilt.offen++;
     A.einst.zuordnung = Object.assign({}, A.einst.zuordnung); if (wert) A.einst.zuordnung[kat] = wert; else delete A.einst.zuordnung[kat];
     sel.classList.toggle('offen', !wert);
     // nacheinander schreiben: mit den Pfeiltasten kommen mehrere Änderungen kurz hintereinander, die letzte soll gelten
     const lauf = (A.zuordSchreib || Promise.resolve()).then(() => speichereZuordnung(kat, wert)); A.zuordSchreib = lauf.catch(() => {});
-    if (!(await lauf.catch(x => { status('Nicht gespeichert: ' + x.message, 'err'); return false; }))){
+    const ok = await lauf.catch(x => { status('Nicht gespeichert: ' + x.message, 'err'); return false; }), zuvor = gilt.wert;
+    if (ok) gilt.wert = wert; if (!--gilt.offen && alle[kat] === gilt) delete alle[kat];
+    if (!ok){
       if ((A.einst.zuordnung[kat] || '') === wert){   // nicht gespeichert: wieder zeigen, was weiter gilt
-        if (vorher) A.einst.zuordnung[kat] = vorher; else delete A.einst.zuordnung[kat]; sel.value = vorher; sel.classList.toggle('offen', !vorher); }
+        if (zuvor) A.einst.zuordnung[kat] = zuvor; else delete A.einst.zuordnung[kat]; sel.value = zuvor; sel.classList.toggle('offen', !zuvor); }
       return; }
-    if (!(kat in merk)) merk[kat] = vorher;   // „vorher“ bleibt der Wert vor der ersten Änderung
+    if (!(kat in merk)) merk[kat] = zuvor;   // „vorher“ bleibt der Wert vor der ersten Änderung
     if (sel.value !== wert || !sel.isConnected) return;
     if (merk[kat] === wert) delete merk[kat];
     const td = sel.closest('td'), alt = td.querySelector('.zuordnote'); if (alt) alt.remove(); td.insertAdjacentHTML('beforeend', zuordNote(kat)); };
