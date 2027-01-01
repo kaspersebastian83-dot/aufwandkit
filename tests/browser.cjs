@@ -226,7 +226,8 @@ const labelkit = { version: '4.27.0', proben: [...n(56), { id: 99, _nr: 99, matr
   assert.match(txt, /LabelKit\/ResultKit: P99 PAK ist in LabelKit storniert, hat aber laut ResultKit \(übernommen am 20\.09\.2026\) ein Laborergebnis/, 'B1 1.17.1');
   assert.ok(txt.indexOf('LabelKit/ResultKit: P99') < txt.indexOf('LabelKit: 1 stornierte Probe'), 'mit Laborergebnis zuerst');
   assert.match(txt, /Also nach „Ans Büro übergeben“, sobald die PDF des Büros in „Mitteilungen“ liegt/, 'B9: Stand speichern nach der Übergabe');
-  assert.doesNotMatch(txt, /Asbest/, 'nicht abzurechnen');
+  assert.match(txt, /Nicht abgerechnet: 2 Asbest – Materialproben/, '1.19.0: nicht abgerechnete Proben werden genannt');
+  assert.equal(txt.split('Asbest').length, 2, 'Asbest sonst nirgends – nicht abzurechnen');
   await page.locator('#aPreise').check();
   assert.match(await page.locator('#seite').textContent(), /2\.465,00 €/, '17 × 145');
   await bild(page, '4-abrechnung');

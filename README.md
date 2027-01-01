@@ -4,13 +4,17 @@
 
 Erfasst je Projekt, was in die Rechnung gehört – mit den Positionsnummern der Rechnung, zum Übertragen ins Rechnungsprogramm. Die Rechnung selbst (Nummer, Umsatzsteuer, Archiv) bleibt im Rechnungsprogramm.
 
-**App öffnen:** https://kaspersebastian83-dot.github.io/aufwandkit/ · aktuelle Version **1.18.2** · Schritt für Schritt im [Handbuch](https://kaspersebastian83-dot.github.io/aidkit/#app-belegkit) (Änderungen: Klick auf die Versionsnummer in der App)
+**App öffnen:** https://kaspersebastian83-dot.github.io/aufwandkit/ · aktuelle Version **1.19.0** · Schritt für Schritt im [Handbuch](https://kaspersebastian83-dot.github.io/aidkit/#app-belegkit) (Änderungen: Klick auf die Versionsnummer in der App)
 
 Schritt ④ der Büro-App-Suite **Spektron**: **Projektzentrale** (Absprung „Zeiten & Abrechnung“), **LabelKit**, **FotoKit**, **PlanKit**, dazu ohne Projektbezug **SpesenKit** (monatliche Spesenabrechnung je Person). Übersicht im [README der Projektzentrale](https://github.com/kaspersebastian83-dot/Projektzentrale#readme). Alles läuft im Browser (Chrome oder Edge) direkt auf dem Projektordner; nichts wird hochgeladen.
 
 - **Leiste oben (ab 1.3):** wie in LabelKit, FotoKit, ResultKit und PlanKit – Projekt mit Wechsel zu den zuletzt geöffneten, die fünf Arbeitsschritte (ResultKit ab 1.10) mit Haken und „Weiter: …“.
 - **Projektdaten (ab 1.2):** Objekt, Auftraggeber und Schaden-Nr. aus `_Projekt.json` stehen oben auf jeder Seite und im gespeicherten Stand (nur Ansicht, geändert wird in der Projektzentrale).
 - **Kürzel (ab 1.1.1):** wird mit LabelKit geteilt – einmal eintragen, gilt in beiden Apps.
+
+## Neu in 1.19.0 · 01.01.2027
+
+**Die Abrechnung prüft mehr mit.** Seitenzahl ≠ PDF steht unter „Abrechnung“ mit „18 übernehmen“ / „14 ist richtig“ (bestätigt wird genau dieses Zahlenpaar, Feld `seitenGeprueft` in `_Abrechnung.json`). Zuordnung unter „Proben“ mit „Rückgängig“ direkt an der Liste; nicht abgerechnete Proben stehen grau unter Titel 2. Kürzel, die nicht unter „Personen“ stehen, wählen ihre Rolle selbst (Eintrag ohne `rolle`, mit `rolleOffen: true`; solche Stunden zählen nicht). Angaben, die nicht zählen („7:30“, „184 km“), sind sofort gelb. Änderungen seit dem letzten „Stand speichern“ stehen oben unter „Abrechnung“.
 
 ## Neu in 1.18.2 · 29.12.2026
 
@@ -59,6 +63,7 @@ node tests/logik.cjs
 node tests/f4.cjs
 NODE_PATH=… node tests/f4-browser.cjs chromium   # ebenfalls webkit; unabhängige Sitzungen, synthetische Dateibrücke
 NODE_PATH=… node tests/browser.cjs chromium   # braucht Playwright (nicht im Repository)
+NODE_PATH=… node tests/feinschliff-browser.cjs chromium   # Seitenzahl, Zuordnung, Rolle, Angaben, alter Stand (1.19.0)
 NODE_PATH=… node tests/leiste-browser.cjs chromium   # Leiste mit Projekt, Arbeitsschritten und „Weiter“
 ```
 
