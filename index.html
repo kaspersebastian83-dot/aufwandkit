@@ -85,7 +85,7 @@ button.hbadge:hover{background:rgba(255,255,255,.26);color:#fff;border-color:rgb
 .bar label{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .bar #kz{width:74px;text-transform:uppercase;font-family:var(--mono)}
 #status{font-size:12.5px;color:var(--muted)}
-#status.ok{color:var(--ok)} #status.err{color:var(--err)}
+#status.ok{color:var(--ok)} #status.teil{color:var(--warn)} #status.err{color:var(--err)}
 #banner{display:none;padding:8px 20px;font-size:13px}
 #banner.show{display:block} #banner.err{background:color-mix(in srgb,var(--err) 12%,var(--panel))}
 #support{display:none;background:color-mix(in srgb,var(--err) 12%,var(--panel));padding:10px 20px}
@@ -126,11 +126,15 @@ td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top;font-s
 .r{text-align:right}
 table.eing input[type=text],table.eing select{font-size:13px}
 /* Pflichtangaben (in allen Apps gleich): leere Pflichtzelle warm gelb, ausgefüllt wieder normal */
-td.pflicht-offen>input{border-color:#d9a400!important;background:#fff8e1;box-shadow:inset 3px 0 0 #d9a400}
-@media (prefers-color-scheme:dark){td.pflicht-offen>input{background:rgba(217,164,0,.12)}}
+td.pflicht-offen>input,td.pflicht-offen>select{border-color:#d9a400!important;background:#fff8e1;box-shadow:inset 3px 0 0 #d9a400}
+@media (prefers-color-scheme:dark){td.pflicht-offen>input,td.pflicht-offen>select{background:rgba(217,164,0,.12)}}
+.feldnote{font-size:11.5px;line-height:1.3;color:var(--warn);margin-top:3px}
+.zuordnote{font-size:12.5px;margin-top:4px}
+.hinweise li button{margin:2px 0 2px 6px;padding:2px 9px;font-size:12.5px}
+#standAlt{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 select.offen{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--panel2))}
 .buero-hinweis{font-size:13px;margin:10px 0 2px;padding:7px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--accent, #3f7cc0) 30%,var(--line));background:color-mix(in srgb,var(--accent, #3f7cc0) 7%,var(--panel))}
-.hinweise{background:color-mix(in srgb,var(--warn) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));border-radius:8px;padding:8px 14px;font-size:13px;margin:6px 0 12px}
+.hinweise,#standAlt{background:color-mix(in srgb,var(--warn) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));border-radius:8px;padding:8px 14px;font-size:13px;margin:6px 0 12px}
 .hinweise ul{margin:4px 0 0;padding-left:20px}
 table.abr td{font-size:13.5px}
 table.abr tr.titel td{background:color-mix(in srgb,var(--panel2) 75%,transparent);font-weight:600;border-top:2px solid var(--line2)}
@@ -341,6 +345,21 @@ const AW = (() => {
   const ARTEN = { ort: 'Ortstermin (inkl. Fahrt)', buero: 'Auswertung / Bericht' };
   const ROLLEN = ['Sachverständiger', 'Probenehmer'];
   const rolleKurz = r => r === 'Probenehmer' ? 'pn' : 'sv';
+  /** Zahlenfeld eines Eintrags, das so nicht zählt → kurze Notiz fürs Feld, sonst ''. „7:30“ → „bitte 7,5“, „184 km“ → „nur die Zahl“. */
+  const ZAHLFELDER = ['stunden', 'km', 'spesen', 'hotelAnzahl', 'hotelBetrag'];
+  function feldNote(feld, wert){
+    const x = zahl(wert), r = t(wert).replace(/\s/g, '');
+    if (x < 0) return 'ohne Minus';
+    if (!Number.isNaN(x)) return '';
+    const uhr = feld === 'stunden' && /^(\d{1,2}):([0-5]\d)(h|std\.?)?$/i.exec(r);
+    if (uhr) return 'bitte ' + fmt(+uhr[1] + uhr[2] / 60);
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(r)) return 'bitte ohne Punkt';
+    return /^\d+([.,]\d+)?[^\d.,]+$/.test(r) ? 'nur die Zahl' : 'bitte eine Zahl';
+  }
+  /** Kürzel steht nicht unter „Personen“ und niemand hat die Rolle gewählt. Nur mit dem Kennzeichen – alte Einträge ohne „rolle“ zählen wie bisher. */
+  const rolleFehlt = e => !!e.rolleOffen && !ROLLEN.includes(e.rolle);
+  /** Anzahl der Angaben, die in der Abrechnung nicht mitzählen (unlesbare Zahlen, Stunden ohne Rolle). */
+  const nichtGezaehlt = liste => (liste || []).reduce((n, e) => n + ZAHLFELDER.filter(f => feldNote(f, e[f])).length + (rolleFehlt(e) && zahl(e.stunden) > 0 ? 1 : 0), 0);
   /** dateien: [{kuerzel, eintraege:[{datum, art, rolle, stunden, km, spesen, hotelAnzahl, hotelBetrag, notiz}]}] */
   function zeiten(dateien){
     const sum = { sv1: 0, pn1: 0, sv3: 0, pn3: 0, km: 0, spesen: 0, hotelAnzahl: 0, hotelBetrag: 0, ortstermine: new Set() }, hinweise = [], kmJeTag = {};
@@ -350,11 +369,14 @@ const AW = (() => {
       const n = (feld, label) => { const x = zahl(e[feld]); if (Number.isNaN(x)){ hinweise.push(`${wer} ${datumDe(wann)}: ${label} „${t(e[feld])}“ ist keine Zahl – nicht mitgezählt.`); return 0; } if (x < 0){ hinweise.push(`${wer} ${datumDe(wann)}: ${label} negativ – nicht mitgezählt.`); return 0; } return x; };
       const h = n('stunden', 'Stunden'), km = n('km', 'km'), sp = n('spesen', 'Tagesspesen'), ha = n('hotelAnzahl', 'Übernachtungen'), hb = n('hotelBetrag', 'Betrag Übernachtung');
       const art = e.art === 'buero' ? 3 : 1;
-      sum[rolleKurz(e.rolle) + art] += h; sum.km += km; sum.spesen += sp; sum.hotelAnzahl += ha; sum.hotelBetrag += hb;
+      if (!rolleFehlt(e)) sum[rolleKurz(e.rolle) + art] += h;
+      else if (h) hinweise.push(`${wer} ${datumDe(wann)}: Rolle fehlt – ${fmt(h)} Stunden nicht mitgezählt. ${wer} wählt sie unter „Meine Zeiten“.`);
+      sum.km += km; sum.spesen += sp; sum.hotelAnzahl += ha; sum.hotelBetrag += hb;
       if (art === 1 && wann) sum.ortstermine.add(wann);
       if (!wann) hinweise.push(`${wer}: Eintrag ohne Datum.`);
       else if (!jahrOk(wann)) hinweise.push(`${wer}: Datum „${datumDe(wann)}“ prüfen – das Jahr bitte vierstellig eintragen.`);   // „26“ im Datumsfeld wird 0026
       if (art === 1 && !h) hinweise.push(`${wer} ${datumDe(wann)}: Ortstermin ohne Stunden.`);
+      if (art === 3 && !h && wann) hinweise.push(`${wer} ${datumDe(wann)}: „Auswertung / Bericht“ ohne Stunden.`);
       if (art === 3 && (km || sp || ha)) hinweise.push(`${wer} ${datumDe(wann)}: km/Spesen/Übernachtung bei „Auswertung / Bericht“ – gehören zum Ortstermin (Titel 1).`);
       if (ha && !hb) hinweise.push(`${wer} ${datumDe(wann)}: Übernachtung ohne Betrag lt. Beleg.`);
       if (hb && !ha) hinweise.push(`${wer} ${datumDe(wann)}: Betrag Übernachtung ohne Anzahl der Übernachtungen.`);
@@ -411,7 +433,12 @@ const AW = (() => {
   }
 
   /* ---------- Abrechnung ---------- */
-  /** o: {einstellungen, zeiten:[dateien], kategorien:[...], berichte:[{datei, abrechnen, seiten, fehlt}], fotos:{anzahl, quelle, hinweise},
+  /** Eingetragene Seitenzahl ≠ gezählte Seiten der PDF – außer jemand hat genau diese beiden Zahlen bestätigt („14 ist richtig“). */
+  function seitenAbweichung(b){
+    const n = zahl(b.seiten), g = b.seitenGeprueft || {};
+    return Number.isInteger(n) && n > 0 && b.pdf > 0 && n !== b.pdf && !(g.seiten === n && g.pdf === b.pdf);
+  }
+  /** o: {einstellungen, zeiten:[dateien], kategorien:[...], berichte:[{datei, abrechnen, seiten, fehlt, pdf, seitenGeprueft}], fotos:{anzahl, quelle, hinweise},
          labelkit:{pn98, sonstige}, hinweise:[Lesefehler der Quellen]} */
   function abrechnung(o){
     const E = einstellungen(o.einstellungen), P = k => E.positionen.find(p => p.key === k), hinweise = [...(o.hinweise || [])];
@@ -433,10 +460,10 @@ const AW = (() => {
     zeile('spesen', s.spesen, 'Zeiten');
     if (s.hotelAnzahl || s.hotelBetrag) zeile('hotel', 1, 'Zeiten, Betrag lt. Belegen', { preis: s.hotelBetrag ? geld(s.hotelBetrag) : null, zusatz: `${fmt(s.hotelAnzahl)} Übernachtung${s.hotelAnzahl === 1 ? '' : 'en'}` });
     // Labor: Kategorien → Positionen, gleiche Position wird addiert
-    const jePos = new Map();
+    const jePos = new Map(), nichtAbgerechnet = [], seitenFragen = [];
     for (const k of o.kategorien || []){
       const ziel = (E.zuordnung || {})[k.key];
-      if (ziel === '-') continue;
+      if (ziel === '-'){ nichtAbgerechnet.push({ label: k.label, anzahl: k.anzahl }); continue; }
       if (!ziel || !P(ziel)){ hinweise.push(`${k.label}: ${k.anzahl} Probe${k.anzahl === 1 ? '' : 'n'} keiner Position zugeordnet – unter „Proben“ zuordnen oder „nicht abrechnen“ wählen.`); continue; }
       const e = jePos.get(ziel) || { menge: 0, teile: [] }; e.menge += k.anzahl; e.teile.push(`${k.anzahl} ${k.label}`); jePos.set(ziel, e);
       if (k.ohneBezeichnung) hinweise.push(`${k.label}: ${k.ohneBezeichnung} Zeile${k.ohneBezeichnung === 1 ? '' : 'n'} in LabelKit ohne Bezeichnung – leere Zeilen?`);
@@ -459,7 +486,8 @@ const AW = (() => {
     for (const b of ber){ const n = zahl(b.seiten);
       if (!t(b.seiten) || Number.isNaN(n) || n <= 0){ offen++; hinweise.push(`Bericht „${b.datei}“: Seitenzahl noch nicht bestätigt.`); }
       else if (!Number.isInteger(n)){ offen++; hinweise.push(`Bericht „${b.datei}“: Seitenzahl „${t(b.seiten)}“ ist keine ganze Zahl – nicht mitgezählt.`); }
-      else seiten += n; }
+      else { seiten += n;
+        if (seitenAbweichung(b)){ const text = `Bericht „${b.datei}“: Eingetragen ${n === 1 ? 'ist 1 Seite' : `sind ${n} Seiten`}, die PDF hat ${b.pdf}.`; hinweise.push(text); seitenFragen.push({ datei: b.datei, text, seiten: n, pdf: b.pdf }); } } }
     if (!ber.length) hinweise.push('Kein Bericht zur Abrechnung ausgewählt (Reiter „Bericht & Fotos“).');
     const fotos = o.fotos && o.fotos.anzahl || 0;
     if (o.fotos && Array.isArray(o.fotos.hinweise)) hinweise.push(...o.fotos.hinweise);
@@ -487,7 +515,25 @@ const AW = (() => {
     const titel = [1, 2, 3].map(n => ({ nr: n, text: titelText[n], zeilen: n === 2 ? zeilen[n].sort((a, b) => a.nr.localeCompare(b.nr, 'de', { numeric: true })) : zeilen[n],   // Titel 1 und 3 in der Reihenfolge der Rechnung
       summe: zeilen[n].every(x => x.gesamt != null) && zeilen[n].length ? geld(zeilen[n].reduce((a, x) => a + x.gesamt, 0)) : null })).filter(x => x.zeilen.length);
     const netto = titel.length && titel.every(x => x.summe != null) ? geld(titel.reduce((a, x) => a + x.summe, 0)) : null;
-    return { titel, hinweise: [...new Set(hinweise)], netto, sum: Object.assign({}, s, { ortstermine: [...s.ortstermine].sort() }), seiten, fotos };
+    return { titel, hinweise: [...new Set(hinweise)], netto, sum: Object.assign({}, s, { ortstermine: [...s.ortstermine].sort() }), seiten, fotos, nichtAbgerechnet, seitenFragen };
+  }
+  /** Was sich seit dem gespeicherten Stand geändert hat (fürs Büro): kurze Texte, leer = nichts. Verglichen werden die Angaben, die in die
+     Rechnung gehen: Mengen und Positionsnummern, Beträge nur, wo sie von hier kommen (Übernachtung, 3.002). Katalogpreise sind nur Vorschau. */
+  function standUnterschiede(stand, a){
+    const flach = l => new Map((l || []).flatMap(ti => (ti && ti.zeilen || []).map(x => [x.key || ti.nr + '|' + x.nr + '|' + x.text, x])));
+    const alt = flach(stand && stand.titel), neu = flach(a.titel), aus = [], name = x => `${t(x.nr)} ${t(x.text)}`.trim();
+    const menge = x => `${fmt(x.menge)}${t(x.einheit) ? ' ' + t(x.einheit) : ''}`, betrag = x => x.gesamt == null ? 'ohne Betrag' : euro(x.gesamt), eigen = k => k === 'hotel' || k === 'neben';
+    const termine = l => [...(l || [])].sort().map(datumDe).join(', ');
+    if (Array.isArray(stand.ortstermine) && termine(stand.ortstermine) !== termine(a.sum.ortstermine)) aus.push(`Ortstermine ${termine(stand.ortstermine) || '–'} → ${termine(a.sum.ortstermine) || '–'}`);
+    for (const [k, x] of neu){ const v = alt.get(k);
+      if (!v){ aus.push(`${name(x)} neu${eigen(k) ? '' : ': ' + menge(x)}`); continue; }
+      if (k === 'neben' && ((stand.seiten || 0) !== a.seiten || (stand.fotos || 0) !== a.fotos)) aus.push(`${name(x)}: ${[(stand.seiten || 0) !== a.seiten ? `Seiten ${stand.seiten || 0} → ${a.seiten}` : '', (stand.fotos || 0) !== a.fotos ? `Fotos ${stand.fotos || 0} → ${a.fotos}` : ''].filter(Boolean).join(', ')}`);
+      else if (v.menge !== x.menge) aus.push(`${name(x)} ${fmt(v.menge)} → ${menge(x)}`);
+      else if (eigen(k) && v.gesamt !== x.gesamt) aus.push(`${name(x)} ${betrag(v)} → ${betrag(x)}`);
+      else if (t(v.nr) !== t(x.nr)) aus.push(`${t(x.text)}: Position ${t(v.nr) || '–'} → ${t(x.nr) || '–'}`);
+    }
+    for (const [k, v] of alt) if (!neu.has(k)) aus.push(`${name(v)} entfällt${eigen(k) ? '' : ` (vorher ${menge(v)})`}`);
+    return aus;
   }
 
   /** Tabulator-getrennt zum Einfügen ins Rechnungsprogramm bzw. Excel: Pos, Text, Menge, Einheit. */
@@ -514,14 +560,15 @@ const AW = (() => {
   const kuerzelOk = k => /^[A-Za-zÄÖÜäöü]{1,6}$/.test(t(k));
   /** Zählt als Foto: Bilddatei, aber keine versteckte Datei („._IMG.jpg“ vom Mac, „.~…“) und keine Zwischendatei von FotoKit („umb-tmp_…“). */
   const fotoDatei = n => /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif)$/i.test(str(n)) && !/^(\.|~|umb-tmp_)/i.test(str(n));
-  return { STANDARD, TITEL, ARTEN, ROLLEN, einstellungen, kategorien, labelkitInfo, ergebnisInfo, stornoTexte, mischText, zeiten, ortsterminDatum, terminText, datumDe, jahrOk, appXml, wordSeitenPlausibel, pdfSeiten, abrechnung, tsv, csv, dateiname, zahl, fmt, euro, geld, kuerzelOk, fotoDatei };
+  return { STANDARD, TITEL, ARTEN, ROLLEN, ZAHLFELDER, einstellungen, kategorien, labelkitInfo, ergebnisInfo, stornoTexte, mischText, zeiten, feldNote, rolleFehlt, nichtGezaehlt, seitenAbweichung, standUnterschiede, ortsterminDatum, terminText, datumDe, jahrOk, appXml, wordSeitenPlausibel, pdfSeiten, abrechnung, tsv, csv, dateiname, zahl, fmt, euro, geld, kuerzelOk, fotoDatei };
 })();
 /* AUFWAND-LOGIK-ENDE */
 /* ---------- Oberfläche ---------- */
 const APP_NAME = 'BelegKit';   // Anzeigename (früher „AufwandKit“) – Webadresse, Dateinamen und gespeicherte Einstellungen behalten den alten Namen
-const APP_VERSION = '1.18.2';
-const APP_DATE = '2026-12-29';
+const APP_VERSION = '1.19.0';
+const APP_DATE = '2027-01-01';
 const CHANGELOG = [
+  ['1.19.0', '01.01.2027', 'Abrechnung prüft mehr mit: (1) Passt die eingetragene Seitenzahl nicht zur PDF, steht das unter „Abrechnung“ – mit „18 übernehmen“ oder „14 ist richtig“. „18 S.“ im Seitenfeld wird gelb statt still die alte Zahl zu behalten. (2) „Proben“: Nach dem Ändern einer Zuordnung steht direkt an der Liste, was jetzt für alle Projekte gilt und was vorher galt, mit „Rückgängig“. Unter Titel 2 steht, welche Proben nicht abgerechnet werden. (3) Steht ein Kürzel nicht unter „Einstellungen“ → „Personen“, wählt die Person ihre Rolle selbst; bisher galt still „Sachverständiger“. Stunden ohne Rolle zählen nicht, ein Hinweis sagt es. (4) Angaben, die nicht zählen („7:30“, „184 km“), werden sofort gelb mit kurzer Notiz („bitte 7,5“, „nur die Zahl“). „Auswertung / Bericht“ ohne Stunden steht jetzt auch in den Hinweisen. (5) Hat sich seit „Stand speichern“ etwas geändert, steht oben unter „Abrechnung“, was – mit dem Knopf „Stand speichern“.'],
   ['1.18.2', '29.12.2026', 'Asbest-Mischproben aus LabelKit zählen als eine Analyse: Bisher wurden zusätzlich alle Einzelproben gezählt, die das Labor nur zurückstellt. Ein Hinweis nennt sie. Kontaktproben zählen nicht mehr als Materialproben. Die Seitenzahl eines Berichts steht auch dann in der Abrechnung, wenn man sofort auf den Reiter „Abrechnung“ klickt. Geänderte Einstellungen gehen nicht mehr still verloren: Es steht „noch nicht gespeichert“ da, und vor „Neu einlesen“ oder „Projekt wechseln“ wird gefragt. Ist eine PDF gesperrt oder der Projektordner weg, bleibt BelegKit nicht mehr bei „Wird gelesen …“ stehen. Bei „Auswertung / Bericht“ bleiben schon eingetragene km, Spesen und Übernachtungen sichtbar, weil sie mitzählen. Ein Datum mit zweistelligem Jahr („26“ wird 0026) wird gemeldet. Löschen fragt auch bei Einträgen nach, die nur Übernachtung, Spesen oder Bemerkung haben. Dazu verständlichere Meldungen und lesbare Fenster bei dunkler Anzeige.'],
   ['1.18.1', '04.12.2026', 'Übung: Solange die Projektzentrale in der Übung ist (Handbuch „Lernen durch Machen“, „Abrechnung mit BelegKit“) und BelegKit im Übungsordner arbeitet, steht oben ein rotes Band „ÜBUNG – du arbeitest im Übungsordner“ mit einem Link zur Projektzentrale. Deine echten Projekte siehst du nach „Übung beenden“ in der Projektzentrale (ein schon offenes BelegKit-Fenster danach neu laden). BelegKit liest dafür nur – es beendet die Übung nicht und ändert nichts an ihr. Ohne Übung ist alles wie bisher.'],
   ['1.18.0', '27.11.2026', 'Fotos in Unterordnern von „Fotos“ zählen mit (zu FotoKit 2.7.0, dort bleiben die Fotos in ihren Unterordnern, „Fotos übernehmen“ gibt es nicht mehr): gezählt werden die Bilder direkt in „Fotos“ und in jedem Unterordner davon – eine Ebene, Ordner mit „_“ oder „.“ vorn nicht (also nicht „_aussortiert“, „_Originale“) –, ohne die in FotoKit aussortierten. Bisher zählten nur die Fotos direkt in „Fotos“; für Unterordner stand nur ein Hinweis. Bilder in tieferen Ordnern zeigt FotoKit nicht – sie zählen nicht, ein Hinweis nennt sie.'],
@@ -857,16 +904,18 @@ async function leseAlles(lauf){
   catch(e){ fehler.push(e.message); quellen.push(`Einstellungen nicht lesbar – es gelten die Vorgaben (Positionen, Preise, Zuordnung der Proben): ${e.message}`); N.einst = AW.einstellungen(null); N.einstAusDatei = false; N.einstGesperrt = true; }
   const abr = await bereich(proj, 'belegkit', false);
   N.abrPfad = await abrPfad(proj);
-  N.alle = []; N.letzterStand = '';
+  N.alle = []; N.letzterStand = ''; N.standDaten = null; N.zuordVorher = {}; let standDatei = null;
   if (abr) for await (const h of abr.values()){
     const st = h.kind === 'file' && /^.+_Aufwand_(\d{4}-\d{2}-\d{2})(?:_(\d+))?\.json$/i.exec(h.name);   // neuester „Stand speichern“ (nur für den Hinweis fürs Büro)
-    if (st){ const k = st[1] + String(+(st[2] || 1)).padStart(4, '0'); if (!N.letzterStandKey || k > N.letzterStandKey){ N.letzterStandKey = k; N.letzterStand = h.name; } continue; }
+    if (st){ const k = st[1] + String(+(st[2] || 1)).padStart(4, '0'); if (!N.letzterStandKey || k > N.letzterStandKey){ N.letzterStandKey = k; N.letzterStand = h.name; standDatei = h; } continue; }
     const m = /^Aufwand_([A-Za-zÄÖÜäöü]{1,6})\.json$/.exec(h.kind === 'file' ? h.name : '');
     if (!m) continue;
     try{ const j = await TimeStore.read(abr, h.name, {projekt:proj.nr,kuerzel:m[1].toUpperCase()}); if(!j.exists)throw Error('Datei während des Lesens verschwunden');
       quelle(abr, h.name, ORDNER.abr + '/' + h.name, { size: j.bytes.length, lastModified: j.modified, arrayBuffer: async () => Uint8Array.from(j.bytes).buffer }); N.alle.push({ kuerzel: m[1].toUpperCase(), datei: h.name, eintraege: j.data.eintraege, geaendert: j.modified, revision:j.revision, daten:j.data }); }
     catch(e){ fehler.push(e.message.includes(h.name) ? e.message : `„${h.name}“: ${e.message}`); N.alle.push({ kuerzel: m[1].toUpperCase(), datei: h.name, eintraege: [], defekt: true }); try{ quelle(abr, h.name, ORDNER.abr + '/' + h.name, await h.getFile()); }catch(_){} }
   }
+  // Inhalt des neuesten Stands: nur für die Notiz „Das Büro hat noch den alten Stand“. Keine Quelle der Abrechnung; nicht lesbar → keine Notiz.
+  if (standDatei) try{ const f = await standDatei.getFile(), o = f.size < 4e6 ? JSON.parse(await f.text()) : null; if (o && o.format === 'aufwandkit-stand' && Array.isArray(o.titel)) N.standDaten = o; }catch(e){}
   try{ const j = await quelleJson(abr, PROJ_DATEI, ORDNER.abr+'/'+PROJ_DATEI); N.pdatei = j && j.daten && typeof j.daten === 'object' ? Object.assign({ berichte: {} }, j.daten) : { berichte: {} }; N.pdateiGesperrt = false; }
   catch(e){ fehler.push(e.message); quellen.push(`Berichtsangaben nicht lesbar – angekreuzte Berichte und Seitenzahlen fehlen: ${e.message}`); N.pdatei = { berichte: {} }; N.pdateiGesperrt = true; }
   // Gemeinsame Projektdaten (Projektzentrale): nur lesen und anzeigen – bearbeitet wird in der Projektzentrale
@@ -975,7 +1024,7 @@ let speichernTimer = null, meineAenderung = 0, meineGespeichert = 0;
 function meineGeaendert(){
   meineAenderung++;
   clearTimeout(speichernTimer); status('… wird gespeichert');
-  speichernTimer = setTimeout(() => { speichernTimer = null; reiheMeineEin(); }, 500);
+  speichernTimer = setTimeout(() => { speichernTimer = null; zahlNotizen(); reiheMeineEin(); }, 500);
 }
 function reiheMeineEin(){
   // Nur für den nächsten Versuch erholen; der aktuelle Aufrufer muss den Fehler erhalten.
@@ -1021,7 +1070,8 @@ async function speichereMeine(){
   Object.assign(f,{eintraege:JSON.parse(JSON.stringify(result.data.eintraege)),daten:result.data,revision:result.revision,geaendert:Date.now(),defekt:false});
   A.meineDefekt=false;meineGespeichert=stand;
   if(wiederherstellen&&A.tab==='zeiten')zeichneZeiten();
-  status('✓ gespeichert in „'+(A.abrPfad||ORDNER.abr)+'/'+name+'“','ok');   // tatsächlicher Ort (seit dem Umzug „_Spektron/BelegKit“)
+  const offen=AW.nichtGezaehlt(A.meine);
+  status('✓ gespeichert in „'+(A.abrPfad||ORDNER.abr)+'/'+name+'“'+(offen?' – '+(offen===1?'1 Angabe wird':offen+' Angaben werden')+' nicht gezählt':''),offen?'teil':'ok');   // tatsächlicher Ort (seit dem Umzug „_Spektron/BelegKit“)
   if(A.tab==='zeiten')zeichneKollegen();
   aktualisiereZeitFassungen();
 }
@@ -1111,9 +1161,9 @@ async function speichereBericht(stamm, patch){
 /** Zuordnung einer Probenart: Datei frisch lesen, nur diesen Eintrag ändern, schreiben – so gehen Preise oder Zuordnungen,
    die ein Kollege inzwischen gespeichert hat, nicht verloren (bisher wurde der ganze beim Öffnen gelesene Stand zurückgeschrieben). */
 async function speichereZuordnung(kat, wert){
-  if (A.einstGesperrt){ status(`„${EINST_DATEI}“ ist nicht lesbar und wird nicht überschrieben.`, 'err'); return; }
+  if (A.einstGesperrt){ status(`„${EINST_DATEI}“ ist nicht lesbar und wird nicht überschrieben.`, 'err'); return false; }
   const archiv = A.archiv, kz = A.kz.toUpperCase();
-  if (!(await liesJson(archiv, EINST_DATEI))){ await speichereEinst(); return; }   // noch keine Datei: der ganze Stand wird angelegt
+  if (!(await liesJson(archiv, EINST_DATEI))) return speichereEinst();   // noch keine Datei: der ganze Stand wird angelegt
   let vorher = null;
   const o = await jsonAendern(archiv, EINST_DATEI, daten => {
     if (!daten) throw Error(`„${EINST_DATEI}“ ist inzwischen verschwunden – bitte „Neu einlesen“.`);
@@ -1122,11 +1172,11 @@ async function speichereZuordnung(kat, wert){
     if (wert) o.zuordnung[kat] = wert; else delete o.zuordnung[kat];
     return Object.assign(o, { geaendert: new Date().toISOString(), geaendertVon: kz, geaendertMit: APP_NAME + ' ' + APP_VERSION });
   });
-  if (A.archiv !== archiv) return;
+  if (A.archiv !== archiv) return false;
   // Stand nur fortschreiben, wenn vorher niemand dazwischen gespeichert hat – sonst warnt „Einstellungen speichern“ später zu Recht
   if (vorher === (A.einstStand || null)) A.einstStand = o.geaendert;
   A.einstAusDatei = true; A.einstGeaendert = o;
-  status('✓ Zuordnung gespeichert (gilt für alle Projekte)', 'ok');
+  status('✓ Zuordnung gespeichert (gilt für alle Projekte)', 'ok'); return true;
 }
 async function speichereEinst(){
   if (A.einstGesperrt){ status(`„${EINST_DATEI}“ ist nicht lesbar und wird nicht überschrieben.`, 'err'); return false; }
@@ -1167,7 +1217,8 @@ function zeichne(){
 }
 function zeichneSeite(){ ({ zeiten: zeichneZeiten, proben: zeichneProben, bericht: zeichneBericht, abrechnung: zeichneAbrechnung, einst: zeichneEinst }[A.tab] || zeichneZeiten)(); }
 
-function personRolle(kz){ const p = (A.einst.personen || []).find(x => norm(x.kuerzel) === norm(kz)); return p ? p.rolle : 'Sachverständiger'; }
+/** Rolle laut Einstellungen → Personen; '' = Kürzel steht dort nicht, dann wählt die Person selbst (kein stiller „Sachverständiger“). */
+function personRolle(kz){ const p = (A.einst.personen || []).find(x => norm(x.kuerzel) === norm(kz)); return p && AW.ROLLEN.includes(p.rolle) ? p.rolle : ''; }
 function zeichneZeiten(){
   const s = $('seite');
   if (!AW.kuerzelOk(A.kz)){ s.innerHTML = `<div class="karte"><h2>Ihr Kürzel</h2><p>Jede Person trägt ihre eigenen Zeiten ein – gespeichert in einer eigenen Datei, damit sich niemand gegenseitig überschreibt.</p>
@@ -1178,27 +1229,46 @@ function zeichneZeiten(){
     <div class="tabwrap"><table class="eing"><thead><tr><th>Datum</th><th>Tätigkeit</th><th>Rolle</th><th class="r">Stunden</th><th class="r" title="Nur der Fahrer trägt km ein">km</th><th class="r" title="Tage mit Anspruch auf Tagesspesen">Spesen&nbsp;Tage</th><th class="r">Übern.</th><th class="r">Betrag&nbsp;€</th><th>Bemerkung</th><th></th></tr></thead>
     <tbody id="zRows">${A.meine.map((e, i) => zeileHtml(e, i)).join('')}</tbody></table></div>
     <div class="zeile" style="margin-top:10px"><button class="primary" id="zNeu">+ Ortstermin</button><button id="zNeuB">+ Auswertung / Bericht</button><button id="zFassungen">Zeitfassungen prüfen</button><button id="zRetry">Erneut speichern</button>
-      <span class="m">Fahrzeit gehört zum Ortstermin. km trägt nur der Fahrer ein. Übernachtung: Anzahl und Betrag lt. Beleg.</span></div></div>
+      <span class="m">Fahrzeit gehört zum Ortstermin. km trägt nur der Fahrer ein. Übernachtung: Anzahl und Betrag lt. Beleg.</span></div>${A.meine.some(AW.rolleFehlt) ? `
+    <p class="m" id="zRolleInfo">${esc(kz)} steht nicht unter „Einstellungen“ → „Personen“. Dort eingetragen, ist die Rolle künftig vorbelegt.</p>` : ''}</div>
     <div class="karte" id="kollegen"></div>`;
-  const neu = art => { const letzt = A.meine[A.meine.length - 1]; A.meine.push({ id: 'z' + crypto.randomUUID(), datum: art === 'ort' ? AW.ortsterminDatum((A.pj || {}).ortstermin, A.meine, heuteIso()) : (letzt && letzt.datum) || heuteIso(), art, rolle: personRolle(kz), stunden: '', km: '', spesen: '', hotelAnzahl: '', hotelBetrag: '', notiz: '' }); zeichneZeiten(); const r = $('zRows').lastElementChild; r && r.querySelector('[data-f="stunden"]').focus(); meineGeaendert(); };
+  const neu = art => { const letzt = A.meine[A.meine.length - 1]; A.meine.push({ id: 'z' + crypto.randomUUID(), datum: art === 'ort' ? AW.ortsterminDatum((A.pj || {}).ortstermin, A.meine, heuteIso()) : (letzt && letzt.datum) || heuteIso(), art, ...(personRolle(kz) ? { rolle: personRolle(kz) } : { rolleOffen: true }), stunden: '', km: '', spesen: '', hotelAnzahl: '', hotelBetrag: '', notiz: '' }); zeichneZeiten(); const r = $('zRows').lastElementChild; r && r.querySelector('[data-f="stunden"]').focus(); meineGeaendert(); };
   $('zNeu').onclick = () => neu('ort'); $('zNeuB').onclick = () => neu('buero');
   const tb = $('zRows');
-  tb.oninput = tb.onchange = e => { const el = e.target, i = +el.closest('tr').dataset.i, f = el.dataset.f; if (!f || A.meine[i][f] === el.value) return; A.meine[i][f] = el.value;   /* „change“ beim Verlassen eines schon gespeicherten Felds löst keine zweite Speicherung aus */ if (f === 'art') zeichneZeiten(); meineGeaendert(); };
+  tb.oninput = tb.onchange = e => { const el = e.target, i = +el.closest('tr').dataset.i, f = el.dataset.f; if (!f || (A.meine[i][f] ?? '') === el.value) return;
+    if (f === 'rolle'){ if (el.value){ A.meine[i].rolle = el.value; delete A.meine[i].rolleOffen; } else { delete A.meine[i].rolle; A.meine[i].rolleOffen = true; } } else A.meine[i][f] = el.value;   /* „change“ beim Verlassen eines schon gespeicherten Felds löst keine zweite Speicherung aus */ if (f === 'art') zeichneZeiten(); meineGeaendert(); };
   tb.onclick = e => { const r = e.target.closest('button[data-route]'); if (r){ routeDialog(+r.dataset.route); return; } const b = e.target.closest('button[data-weg]'); if (!b) return; const i = +b.dataset.weg, x = A.meine[i];
     if (['stunden', 'km', 'spesen', 'hotelAnzahl', 'hotelBetrag', 'notiz', 'route'].some(f => String(x[f] ?? '').trim()) && !confirm(`Eintrag vom ${AW.datumDe(x.datum)} löschen?`)) return; A.meine.splice(i, 1); zeichneZeiten(); meineGeaendert(); };
   $('zFassungen').onclick=pruefeZeitFassungen; $('zRetry').onclick=()=>{clearTimeout(speichernTimer);speichernTimer=null;reiheMeineEin();};
   tb.addEventListener('input', pflichtZeiten); pflichtZeiten();
+  tb.addEventListener('input', e => zahlNotizen(e.target)); tb.addEventListener('change', () => zahlNotizen()); zahlNotizen();
   aktualisiereZeitFassungen();
   zeichneKollegen();
 }
-/* Pflichtangaben je Zeiteintrag (wie in den anderen Apps): Datum und Stunden. Die Rolle ist immer gewählt. Nie blockierend. */
+/** Angaben, die nicht mitzählen, direkt am Feld: gelb mit kurzer Notiz. Beim Tippen (nur = das Feld) wird eine Notiz nur berichtigt oder
+   entfernt; neu erscheint sie nach der kurzen Pause, mit der auch gespeichert wird – sonst blinkte jedes halb getippte „7,“. */
+function zahlNotizen(nur){
+  const tb = $('zRows'); if (!tb || !tb.querySelectorAll) return;
+  const setze = (el, text) => { const td = el.closest('td'); let n = td.querySelector('.feldnote');
+    if (text && !n){ n = document.createElement('div'); n.className = 'feldnote'; td.append(n); } else if (!text && n){ n.remove(); n = null; }
+    if (n && n.textContent !== text) n.textContent = text;
+    return td; };
+  for (const el of nur ? [nur] : tb.querySelectorAll('[data-f]')){
+    const f = el.dataset.f;
+    if (f === 'rolle'){ setze(el, el.value ? '' : 'zählt erst mit Rolle').classList.toggle('pflicht-offen', !el.value); continue; }
+    if (!AW.ZAHLFELDER.includes(f)) continue;
+    const note = AW.feldNote(f, el.value); if (nur && note && !el.closest('td').querySelector('.feldnote')) continue;
+    setze(el, note).classList.toggle('pflicht-offen', !!note || f === 'stunden' && !el.value.trim());
+  }
+}
+/* Pflichtangaben je Zeiteintrag (wie in den anderen Apps): Datum und Stunden (Rolle: zahlNotizen). Nie blockierend. */
 const PFLICHT_ZEIT = ['datum', 'stunden'];
 function pflichtZeiten(){
   const tb = $('zRows'); if (!tb) return;
   for (const el of tb.querySelectorAll('input[data-f]')){
     if (!PFLICHT_ZEIT.includes(el.dataset.f)) continue;
     const leer = !String(el.value).trim(); const jahr = el.dataset.f === 'datum' && !AW.jahrOk(el.value);
-    el.closest('td').classList.toggle('pflicht-offen', leer || jahr); el.title = leer ? 'Pflichtangabe' : jahr ? 'Jahr bitte vierstellig eintragen' : '';
+    el.closest('td').classList.toggle('pflicht-offen', leer || jahr || !!el.closest('td').querySelector('.feldnote')); el.title = leer ? 'Pflichtangabe' : jahr ? 'Jahr bitte vierstellig eintragen' : '';
   }
 }
 /* ---------- Route in Google Maps (1.4) ----------
@@ -1255,13 +1325,13 @@ function zeileHtml(e, i){
   const inp = (f, w, typ) => `<input type="${typ || 'text'}" data-f="${f}" value="${esc(e[f])}" style="width:${w}"${typ ? '' : ' inputmode="decimal"'} class="${typ ? '' : 'r'}">`;
   const sel = (f, opts) => `<select data-f="${f}">${opts.map(([v, l]) => `<option value="${esc(v)}"${e[f] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const buero = e.art === 'buero', zeig = f => !buero || !!String(e[f] ?? '').trim();   // bei „Auswertung / Bericht“ nur, was noch eingetragen ist (zählt mit – sonst unsichtbar)
-  return `<tr data-i="${i}"><td><input type="date" data-f="datum" value="${esc(e.datum)}"></td><td>${sel('art', Object.entries(AW.ARTEN))}</td><td>${sel('rolle', AW.ROLLEN.map(r => [r, r]))}</td>
+  return `<tr data-i="${i}"><td><input type="date" data-f="datum" value="${esc(e.datum)}"></td><td>${sel('art', Object.entries(AW.ARTEN))}</td><td>${sel('rolle', [...(AW.rolleFehlt(e) ? [['', '— bitte wählen —']] : []), ...AW.ROLLEN.map(r => [r, r])])}</td>
     <td>${inp('stunden', '64px')}</td><td class="kmzelle">${zeig('km') ? inp('km', '70px') : ''}${buero ? '' : `<button class="route${e.route ? ' hat' : ''}" data-route="${i}" title="${e.route ? 'Route ansehen oder ändern (in Google Maps nachvollziehbar)' : 'Route in Google Maps planen und km übernehmen'}">🗺${e.route ? '✓' : ''}</button>`}</td><td>${zeig('spesen') ? inp('spesen', '56px') : ''}</td><td>${zeig('hotelAnzahl') ? inp('hotelAnzahl', '48px') : ''}</td><td>${zeig('hotelBetrag') ? inp('hotelBetrag', '76px') : ''}</td>
     <td><input type="text" data-f="notiz" value="${esc(e.notiz)}" style="width:100%;min-width:120px"></td><td><button class="x" data-weg="${i}" title="Eintrag löschen">✕</button></td></tr>`;
 }
 function zeichneKollegen(){
   const box = $('kollegen'); if (!box) return;
-  const zeilen = A.alle.filter(f => f.eintraege.length || f.defekt).map(f => { const z = AW.zeiten([f]).sum; return `<tr><td><b>${esc(f.kuerzel)}</b>${f.defekt ? ' <span class="warn">nicht lesbar</span>' : ''}</td><td class="r">${AW.fmt(z.sv1 + z.pn1)}</td><td class="r">${AW.fmt(z.sv3 + z.pn3)}</td><td class="r">${AW.fmt(z.km)}</td><td class="r">${AW.fmt(z.spesen)}</td><td class="r">${AW.fmt(z.hotelAnzahl)}</td><td class="m">${f.defekt ? 'Zeiten fehlen in der Abrechnung' : f.eintraege.length === 1 ? '1 Eintrag' : f.eintraege.length + ' Einträge'}${f.geaendert ? ' · Stand ' + esc(zeitDe(f.geaendert)) : ''}</td></tr>`; });
+  const zeilen = A.alle.filter(f => f.eintraege.length || f.defekt).map(f => { const z = AW.zeiten([f]).sum; return `<tr><td><b>${esc(f.kuerzel)}</b>${f.defekt ? ' <span class="warn">nicht lesbar</span>' : ''}</td><td class="r">${AW.fmt(z.sv1 + z.pn1)}</td><td class="r">${AW.fmt(z.sv3 + z.pn3)}</td><td class="r">${AW.fmt(z.km)}</td><td class="r">${AW.fmt(z.spesen)}</td><td class="r">${AW.fmt(z.hotelAnzahl)}</td><td class="m">${f.defekt ? 'Zeiten fehlen in der Abrechnung' : f.eintraege.length === 1 ? '1 Eintrag' : f.eintraege.length + ' Einträge'}${AW.nichtGezaehlt(f.eintraege) ? ` · <span class="warn">${AW.nichtGezaehlt(f.eintraege)} nicht gezählt</span>` : ''}${f.geaendert ? ' · Stand ' + esc(zeitDe(f.geaendert)) : ''}</td></tr>`; });
   box.innerHTML = `<h3>Alle Kollegen in diesem Projekt</h3>${zeilen.length ? `<table class="liste"><thead><tr><th>Kürzel</th><th class="r">Std. Ortstermin</th><th class="r">Std. Auswertung</th><th class="r">km</th><th class="r">Spesen</th><th class="r">Übern.</th><th></th></tr></thead><tbody>${zeilen.join('')}</tbody></table>` : '<p class="m">Noch keine Zeiten erfasst.</p>'}`;
 }
 async function setzeKuerzel(v){
@@ -1291,14 +1361,34 @@ function zeichneProben(){
   s.innerHTML = `<div class="karte"><div class="kopfzeile"><h2>Proben aus LabelKit</h2><span class="m"><code>${esc(ORDNER.lab)}/${esc(L.datei.name)}</code> · Stand ${esc(zeitDe(L.datei.lastModified))}</span></div>
     <table class="liste"><thead><tr><th>Art der Probe / Analyse</th><th class="r">Anzahl</th><th>Position in der Rechnung</th></tr></thead><tbody>
     ${L.kategorien.map(k => `<tr><td>${esc(k.label)}${k.ohneBezeichnung ? ` <span class="m">(${k.ohneBezeichnung} ohne Bezeichnung)</span>` : ''}</td><td class="r"><b>${k.anzahl}</b></td>
-      <td><select data-kat="${esc(k.key)}" class="${zugeordnet(k.key) ? '' : 'offen'}">${posOptionen(zugeordnet(k.key) ? Z[k.key] : '')}</select></td></tr>`).join('') || '<tr><td colspan="3" class="m">Keine Proben in der Datei.</td></tr>'}
+      <td><select data-kat="${esc(k.key)}" class="${zugeordnet(k.key) ? '' : 'offen'}">${posOptionen(zugeordnet(k.key) ? Z[k.key] : '')}</select>${zuordNote(k.key)}</td></tr>`).join('') || '<tr><td colspan="3" class="m">Keine Proben in der Datei.</td></tr>'}
     </tbody></table>
     ${sto.length ? (st => `${st.mit ? `<p class="warn" id="stornoMitWert"><b>${esc(st.mit)}</b></p>` : ''}<p class="warn">Storniert in LabelKit – nicht gezählt: ${esc(sto.map(x => (x.nr ? x.nr + ' ' : '') + x.liste).join(', '))}.${esc(st.rest)}</p>`)(AW.stornoTexte(sto, A.ergebnisse)) : ''}
     ${lk.inMischprobe ? `<p class="m" id="mischHinweis">${esc(AW.mischText(lk.inMischprobe))}</p>` : ''}
     <p class="m">Gezählt wird jede nicht stornierte Probe einer Liste in LabelKit (eine Analyse je Probe). Die Zuordnung gilt für alle Projekte; fehlt eine Laborposition, unter „Einstellungen“ anlegen.</p></div>`;
-  s.querySelector('tbody').onchange = async e => { const sel = e.target.closest('select[data-kat]'); if (!sel) return;
-    A.einst.zuordnung = Object.assign({}, A.einst.zuordnung); if (sel.value) A.einst.zuordnung[sel.dataset.kat] = sel.value; else delete A.einst.zuordnung[sel.dataset.kat];
-    sel.classList.toggle('offen', !sel.value); await speichereZuordnung(sel.dataset.kat, sel.value).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); };
+  const tb = s.querySelector('tbody'), setze = async (sel, wert) => {
+    const kat = sel.dataset.kat, vorher = zugeordnet(kat) ? A.einst.zuordnung[kat] : '', merk = A.zuordVorher = A.zuordVorher || {};
+    A.einst.zuordnung = Object.assign({}, A.einst.zuordnung); if (wert) A.einst.zuordnung[kat] = wert; else delete A.einst.zuordnung[kat];
+    sel.classList.toggle('offen', !wert);
+    // nacheinander schreiben: mit den Pfeiltasten kommen mehrere Änderungen kurz hintereinander, die letzte soll gelten
+    const lauf = (A.zuordSchreib || Promise.resolve()).then(() => speichereZuordnung(kat, wert)); A.zuordSchreib = lauf.catch(() => {});
+    if (!(await lauf.catch(x => { status('Nicht gespeichert: ' + x.message, 'err'); return false; }))){
+      if ((A.einst.zuordnung[kat] || '') === wert){   // nicht gespeichert: wieder zeigen, was weiter gilt
+        if (vorher) A.einst.zuordnung[kat] = vorher; else delete A.einst.zuordnung[kat]; sel.value = vorher; sel.classList.toggle('offen', !vorher); }
+      return; }
+    if (!(kat in merk)) merk[kat] = vorher;   // „vorher“ bleibt der Wert vor der ersten Änderung
+    if (sel.value !== wert || !sel.isConnected) return;
+    if (merk[kat] === wert) delete merk[kat];
+    const td = sel.closest('td'), alt = td.querySelector('.zuordnote'); if (alt) alt.remove(); td.insertAdjacentHTML('beforeend', zuordNote(kat)); };
+  tb.onchange = e => { const sel = e.target.closest('select[data-kat]'); if (sel) setze(sel, sel.value); };
+  tb.onclick = e => { const b = e.target.closest('button[data-zurueck]'); if (!b) return; const sel = b.closest('td').querySelector('select'), kat = sel.dataset.kat;
+    if (!(kat in (A.zuordVorher || {}))) return; sel.value = A.zuordVorher[kat]; sel.focus(); setze(sel, sel.value); };
+}
+/** Nach dem Ändern einer Zuordnung direkt an der Liste: was jetzt gilt, was vorher galt, „Rückgängig“ (bis „Neu einlesen“ oder Projektwechsel). */
+function zuordNote(kat){
+  const merk = A.zuordVorher || {}; if (!(kat in merk)) return '';
+  const name = w => { if (!w) return 'nicht zugeordnet'; if (w === '-') return 'nicht abrechnen'; const p = A.einst.positionen.find(x => x.key === w); return p ? p.nr || p.text : 'nicht zugeordnet'; };
+  return `<div class="zuordnote">Gilt jetzt für alle Projekte: <b>${esc(name((A.einst.zuordnung || {})[kat]))}</b> <span class="m">(vorher ${esc(name(merk[kat]))})</span> <button class="link" data-zurueck>Rückgängig</button></div>`;
 }
 function zeichneBericht(){
   const s = $('seite'), pb = A.pdatei.berichte || {};
@@ -1308,15 +1398,24 @@ function zeichneBericht(){
       w && w.seiten ? (plaus ? `<button class="link" data-uebern="${i}" data-n="${w.seiten}">Word: ${w.seiten} übernehmen</button>` : `<span class="warn" title="Word speichert die Seitenzahl nicht immer aktuell">Word meldet ${w.seiten} Seite${w.seiten === 1 ? '' : 'n'} bei ${w.woerter || '?'} Wörtern – veraltet, bitte in Word nachsehen</span>`) : '',
       !b.pdf && b.dateien.some(n => /\.pdf$/i.test(n)) ? '<span>PDF: Seiten nicht zählbar – bitte nachsehen und eintragen</span>' : ''].filter(Boolean).join(' · ');
     return `<tr><td><input type="checkbox" data-ab="${i}" ${c.abrechnen ? 'checked' : ''}></td><td>${esc(b.stamm)}<div class="m">${b.dateien.map(esc).join(', ')}${b.anlage ? ' · Anlage' : ''}</div></td>
-      <td><input type="text" inputmode="numeric" data-seiten="${i}" value="${esc(c.seiten || '')}" style="width:64px" class="r"></td><td class="m">${vorschlag || '—'}</td></tr>`;
+      <td><input type="text" inputmode="numeric" data-seiten="${i}" value="${esc(c.seiten || '')}" style="width:64px" class="r"></td><td class="m">${vorschlag || '—'}<div class="feldnote" data-snote="${i}"></div></td></tr>`;
   }).join('');
   s.innerHTML = `<div class="karte"><h2>Fotos</h2><p><b>${A.fotos.anzahl}</b> Fotos <span class="m">(${esc(A.fotos.quelle)})</span></p></div>
     <div class="karte"><h2>Berichte in „${ORDNER.mitteil}“</h2>${A.berichte.length ? `<table class="liste"><thead><tr><th>abrechnen</th><th>Datei</th><th>Seiten</th><th>Vorschlag</th></tr></thead><tbody id="bRows">${rows}</tbody></table>
     <p class="m">Seitenzahl bitte bestätigen: Word speichert sie nicht zuverlässig, aus einer PDF-Fassung wird sie gezählt. Die Angaben gelten für alle Kollegen in diesem Projekt.</p>` : '<p class="m">Keine Word- oder PDF-Dateien gefunden.</p>'}</div>`;
   const tb = $('bRows'); if (!tb) return;
+  // Seitenfeld gelb, wenn die Zahl nicht zur PDF passt oder gar nicht gespeichert wurde
+  const gespeichert = i => (A.pdatei.berichte || {})[A.berichte[i].stamm] || {};
+  const pruefeSeiten = i => { const el = tb.querySelector(`[data-seiten="${i}"]`), b = A.berichte[i]; if (!el || !b) return;
+    const c = gespeichert(i), v = el.value.trim(), ungueltig = !!v && !seitenOk(v), ab = !ungueltig && AW.seitenAbweichung(Object.assign({}, c, { pdf: b.pdf }));
+    tb.querySelector(`[data-snote="${i}"]`).textContent = ungueltig ? `„${v}“ ist nicht gespeichert – bitte nur die Zahl.${c.seiten ? ` Es gilt weiter ${c.seiten}.` : ''}` : ab ? `Eingetragen ${c.seiten}, die PDF hat ${b.pdf}.` : '';
+    el.closest('td').classList.toggle('pflicht-offen', ungueltig || ab); };
+  const seitenOk = v => { const n = AW.zahl(v); return n > 0 && Number.isInteger(n); };
+  A.berichte.forEach((b, i) => pruefeSeiten(i));
   tb.onchange = async e => { const el = e.target;
     if (el.dataset.ab != null) await speichereBericht(A.berichte[+el.dataset.ab].stamm, { abrechnen: el.checked }).catch(x => status('Nicht gespeichert: ' + x.message, 'err'));
-    if (el.dataset.seiten != null){ const v = el.value.trim(); if (v && !(AW.zahl(v) > 0)){ status('Seitenzahl: bitte eine Zahl', 'err'); return; } await speichereBericht(A.berichte[+el.dataset.seiten].stamm, { seiten: v }).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); } };
+    if (el.dataset.seiten != null){ const v = el.value.trim(); const i = +el.dataset.seiten; if (v && !seitenOk(v)){ status('Seitenzahl nicht gespeichert: bitte nur die Zahl, z. B. 18', 'err'); pruefeSeiten(i); return; }
+      await speichereBericht(A.berichte[i].stamm, { seiten: v }).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); if (tb.isConnected) pruefeSeiten(i); } };
   tb.onclick = async e => { const b = e.target.closest('button[data-uebern]'); if (!b) return; const i = +b.dataset.uebern;
     await speichereBericht(A.berichte[i].stamm, { seiten: b.dataset.n, seitenQuelle: b.textContent.startsWith('PDF') ? 'PDF gezählt' : 'Word-Angabe' }).catch(x => status('Nicht gespeichert: ' + x.message, 'err')); if (tb.isConnected) zeichneBericht(); };   // inzwischen anderer Reiter: dort nichts überschreiben
 }
@@ -1327,7 +1426,7 @@ function abrechnungJetzt(){
     zeiten: A.alle.map(f => f.kuerzel === A.kz.toUpperCase() && !f.defekt ? Object.assign({}, f, { eintraege: A.meine }) : f),
     kategorien: A.labelkit ? A.labelkit.kategorien : [], labelkit: AW.labelkitInfo(d), ergebnisse: A.ergebnisse || null,
     // angekreuzte Berichte, deren Datei es nicht mehr gibt, bleiben sichtbar (Hinweis) statt still zu verschwinden
-    berichte: [...A.berichte.map(b => Object.assign({ datei: b.stamm }, pb[b.stamm] || {})),
+    berichte: [...A.berichte.map(b => Object.assign({ datei: b.stamm }, pb[b.stamm] || {}, { pdf: b.pdf })),
       ...Object.entries(pb).filter(([k, v]) => v && v.abrechnen && !da.has(k)).map(([k, v]) => Object.assign({}, v, { datei: k, fehlt: true }))],
     fotos: A.fotos });
 }
@@ -1335,12 +1434,20 @@ function zeichneAbrechnung(){
   const s = $('seite'), a = abrechnungJetzt(), P = A.preise;
   const hin = [...a.hinweise]; if (!A.labelkit && !hin.some(h => h.startsWith('LabelKit-Datei'))) hin.unshift(fremdLabelkit() ? fremdLabelkit() + ' Titel 2 (Labor) fehlt.' : 'Keine LabelKit-Projektdatei gefunden – Titel 2 (Labor) fehlt.');
   if (A.einstOffen) hin.unshift(EINST_OFFEN + ' – bitte unter „Einstellungen“ speichern.');
-  const tab = a.titel.map(ti => `<tbody><tr class="titel"><td>Titel ${ti.nr}</td><td colspan="${P ? 5 : 3}">${esc(ti.text).replace(/\n/g, '<br>')}</td></tr>
+  const seitenKnoepfe = h => { const i = a.seitenFragen.findIndex(f => f.text === h), f = a.seitenFragen[i]; return f ? ` <span class="keindruck"><button data-sf="${i}" data-wert="pdf">${f.pdf} übernehmen</button><button data-sf="${i}" data-wert="bleibt">${f.seiten} ist richtig</button></span>` : ''; };
+  const nicht = a.nichtAbgerechnet.length ? `<tr class="nicht"><td></td><td colspan="${P ? 5 : 3}" class="m">Nicht abgerechnet: ${esc(a.nichtAbgerechnet.map(x => `${x.anzahl} ${x.label}`).join(', '))}</td></tr>` : '';
+  const titel = nicht && !a.titel.some(ti => ti.nr === 2) ? [...a.titel, { nr: 2, text: A.einst.titel[2] || AW.TITEL[2], zeilen: [], summe: null }].sort((x, y) => x.nr - y.nr) : a.titel;
+  const geaendert = A.standDaten ? AW.standUnterschiede(A.standDaten, a) : [], mehr = geaendert.length - 4;
+  // Nach dem Stand noch einmal gespeichert, Mengen gleich (Bemerkung, „14 ist richtig“): BüroKit vergleicht Prüfsummen und fragt trotzdem nach
+  const spaeter = iso => !!A.standDaten && Date.parse(iso) > Date.parse(A.standDaten.erstellt);
+  const nach = [...A.alle.filter(f => f.daten && spaeter(f.daten.geaendert)).map(f => 'Zeiten ' + f.kuerzel), ...(spaeter(A.pdatei.geaendert) ? ['Berichtsangaben'] : [])];
+  const standAlt = !geaendert.length && nach.length ? `<div class="keindruck" id="standAlt"><span><b>Seit dem Stand fürs Büro (${esc(zeitDe(A.standDaten.erstellt))}) wurde noch einmal gespeichert:</b> ${esc(nach.join(', '))}. Die Mengen sind gleich, BüroKit fragt trotzdem nach.</span><button id="aStandOben">💾 Stand speichern</button></div>` : geaendert.length ? `<div class="keindruck" id="standAlt"><span><b>Das Büro hat noch den alten Stand (${esc(zeitDe(A.standDaten.erstellt) || A.letzterStand)}).</b> Seitdem geändert: ${esc(geaendert.slice(0, 4).join(' · '))}${mehr > 0 ? ` und ${mehr} weitere` : ''}</span><button id="aStandOben">💾 Stand speichern</button></div>` : '';
+  const tab = titel.map(ti => `<tbody><tr class="titel"><td>Titel ${ti.nr}</td><td colspan="${P ? 5 : 3}">${esc(ti.text).replace(/\n/g, '<br>')}</td></tr>
     ${ti.zeilen.map(x => `<tr><td class="mono">${esc(x.nr) || '<span class="warn">?</span>'}</td><td>${esc(x.text)}${x.zusatz ? ` <span class="m">(${esc(x.zusatz)})</span>` : ''}<div class="quelle">${esc(x.quelle)}</div></td>
-      <td class="r"><b>${AW.fmt(x.menge)}</b></td><td>${esc(x.einheit)}</td>${P ? `<td class="r">${x.preis != null ? AW.euro(x.preis) : ''}</td><td class="r">${x.gesamt != null ? AW.euro(x.gesamt) : ''}</td>` : ''}</tr>`).join('')}
+      <td class="r"><b>${AW.fmt(x.menge)}</b></td><td>${esc(x.einheit)}</td>${P ? `<td class="r">${x.preis != null ? AW.euro(x.preis) : ''}</td><td class="r">${x.gesamt != null ? AW.euro(x.gesamt) : ''}</td>` : ''}</tr>`).join('')}${ti.nr === 2 ? nicht : ''}
     ${P && ti.summe != null ? `<tr class="summe"><td></td><td>Summe Titel ${ti.nr}</td><td colspan="3"></td><td class="r">${AW.euro(ti.summe)}</td></tr>` : ''}</tbody>`).join('');
   s.innerHTML = `<div class="karte druck"><div class="kopfzeile"><h2>Abrechnung · ${esc(A.proj.nr)} ${esc(A.proj.ort)}</h2><span class="m">Stand ${esc(zeitDe(new Date()))}</span></div>
-    ${hin.length ? `<div class="hinweise"><b>${hin.length} Hinweis${hin.length === 1 ? '' : 'e'}</b> – bitte vor dem Übertragen klären:<ul>${hin.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : '<div class="ok">✓ Keine offenen Punkte.</div>'}
+    ${standAlt}${hin.length ? `<div class="hinweise" id="aHinweise"><b>${hin.length} Hinweis${hin.length === 1 ? '' : 'e'}</b> – bitte vor dem Übertragen klären:<ul>${hin.map(h => `<li>${esc(h)}${seitenKnoepfe(h)}</li>`).join('')}</ul></div>` : '<div class="ok">✓ Keine offenen Punkte.</div>'}
     <table class="abr"><thead><tr><th>Position</th><th>Text</th><th class="r">Menge</th><th>Einh.</th>${P ? '<th class="r">Einzelpreis</th><th class="r">Gesamt</th>' : ''}</tr></thead>${tab || '<tbody><tr><td colspan="4" class="m">Noch nichts erfasst.</td></tr></tbody>'}
     ${P && a.netto != null ? `<tfoot><tr><td></td><td>Netto (Vorschau)</td><td colspan="3"></td><td class="r">${AW.euro(a.netto)}</td></tr></tfoot>` : ''}</table>
     <div class="zeile keindruck" style="margin-top:12px"><button class="primary" id="aKopie" title="Position, Text, Menge, Einheit – zum Einfügen in das Rechnungsprogramm oder Excel">⧉ Kopieren</button>
@@ -1352,6 +1459,11 @@ function zeichneAbrechnung(){
   $('aDruck').onclick = () => window.print();
   $('aKopie').onclick = async () => { try{ await navigator.clipboard.writeText(AW.tsv(a)); status('✓ In die Zwischenablage kopiert (Position, Text, Menge, Einheit)', 'ok'); }catch(e){ status('Kopieren nicht möglich: ' + e.message, 'err'); } };
   $('aStand').onclick = () => standSpeichern(a).catch(e => status('Nicht gespeichert: ' + e.message, 'err'));
+  if ($('aStandOben')) $('aStandOben').onclick = () => $('aStand').click();
+  if (a.seitenFragen.length) $('aHinweise').onclick = e => { const b = e.target.closest('button[data-sf]'); if (!b) return; const f = a.seitenFragen[+b.dataset.sf], knoepfe = $('aHinweise').querySelectorAll('button[data-sf]');
+    knoepfe.forEach(x => { x.disabled = true; });   // die Seite zeichnet sich nach dem Speichern neu (speichereBericht)
+    speichereBericht(f.datei, b.dataset.wert === 'pdf' ? { seiten: String(f.pdf), seitenQuelle: 'PDF gezählt' } : { seitenGeprueft: { seiten: f.seiten, pdf: f.pdf } })
+      .catch(x => status('Nicht gespeichert: ' + x.message, 'err')).finally(() => knoepfe.forEach(x => { x.disabled = false; })); };
 }
 /** Stand ablegen: JSON (vollständig, mit SHA-256 jeder Quelle) und CSV, beide nie überschreibend. */
 async function standSpeichern(a){
@@ -1395,12 +1507,13 @@ async function standSpeichern(a){
     namen.push(json, csvName);
   }
   const jetzt = new Date().toISOString();
-  await schreibJson(abr, json, { format: 'aufwandkit-stand', version: 1, projekt: proj.name, erstellt: jetzt, von: kz, programm: APP_NAME + ' ' + APP_VERSION,
-    projektdaten: pd, titel: a.titel, hinweise: a.hinweise, netto: a.netto, seiten: a.seiten, fotos: a.fotos, ortstermine: a.sum.ortstermine, quellen });
+  const stand = { format: 'aufwandkit-stand', version: 1, projekt: proj.name, erstellt: jetzt, von: kz, programm: APP_NAME + ' ' + APP_VERSION,
+    projektdaten: pd, titel: a.titel, hinweise: a.hinweise, netto: a.netto, seiten: a.seiten, fotos: a.fotos, ortstermine: a.sum.ortstermine, quellen };
+  await schreibJson(abr, json, stand);
   const w = await (await csvOrdner.getFileHandle(csvName, { create: true })).createWritable();
   await w.write(AW.csv(a, [['Projekt', proj.name], ...[['Objekt', pd.objekt], ['Auftraggeber', pd.auftraggeber], ['Schaden-Nr. des Auftraggebers', pd.schadennummer]].filter(x => x[1]), ['Stand', `${zeitDe(jetzt)} (${kz}, ${APP_NAME} ${APP_VERSION})`], ['']])); await w.close();
   if (!noch()){ status(`✓ Stand für ${proj.nr} gespeichert: „${jsonPfad}/${json}“ und „${ORDNER.abr}/${csvName}“`, 'ok'); return; }
-  A.letzterStand = json;
+  A.letzterStand = json; A.standDaten = stand;
   if ($('aStand')) zeichneAbrechnung();   // nur, wenn die Abrechnung noch zu sehen ist
   status(`✓ Stand gespeichert: „${jsonPfad}/${json}“ und „${ORDNER.abr}/${csvName}“ – das Büro rechnet danach ab`, 'ok');
 }

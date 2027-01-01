@@ -366,4 +366,35 @@ console.log('OK Ortstermin-Datum (B8)');
   assert.equal(h('0026-12-10'), 'AB: Datum „10.12.0026“ prüfen – das Jahr bitte vierstellig eintragen.');
   assert.equal(h('2026-12-10'), ''); assert.equal(h(''), 'AB: Eintrag ohne Datum.');
 }
+{ // 1.19.0: Angaben, die nicht zählen – Notiz am Feld und Anzahl
+  for (const [f, w, n] of [['stunden', '7:30', 'bitte 7,5'], ['stunden', '7:20 h', 'bitte 7,33'], ['km', '184 km', 'nur die Zahl'], ['stunden', '7,5 h', 'nur die Zahl'], ['km', '7:30', 'bitte eine Zahl'], ['km', '1.250', 'bitte ohne Punkt'],
+    ['hotelBetrag', '1.250,00', 'bitte ohne Punkt'], ['stunden', 'acht', 'bitte eine Zahl'], ['km', '-5', 'ohne Minus'], ['stunden', '7,5', ''], ['stunden', '7.5', ''], ['km', '', ''], ['km', undefined, '']]) assert.equal(AW.feldNote(f, w), n, `${f} „${w}“`);
+  assert.equal(AW.nichtGezaehlt([{ stunden: '7:30', km: '184 km' }, { stunden: '8', rolleOffen: true }, { stunden: '', rolleOffen: true }, { stunden: '3' }]), 3);
+  assert.equal(AW.nichtGezaehlt(undefined), 0);
+}
+{ // 1.19.0: Rolle nicht gewählt → Stunden zählen nicht, km schon; alte Einträge ohne „rolle“ zählen wie bisher als Sachverständiger
+  const r = AW.zeiten([{ kuerzel: 'NEU', eintraege: [{ datum: '2026-12-08', art: 'ort', rolleOffen: true, stunden: '8', km: '20' }, { datum: '2026-12-09', art: 'ort', stunden: '2' }, { datum: '2026-12-10', art: 'ort', rolle: 'Probenehmer', rolleOffen: true, stunden: '3' }, { datum: '2026-12-11', art: 'buero', rolle: 'Sachverständiger', stunden: '' }] }]);
+  assert.deepEqual([r.sum.sv1, r.sum.pn1, r.sum.km], [2, 3, 20]);
+  assert.match(r.hinweise.join('\n'), /NEU 08\.12\.2026: Rolle fehlt – 8 Stunden nicht mitgezählt/);
+  assert.match(r.hinweise.join('\n'), /NEU 11\.12\.2026: „Auswertung \/ Bericht“ ohne Stunden/);
+}
+{ // 1.19.0: Seitenzahl ≠ PDF, nicht abgerechnete Proben, Unterschiede zum gespeicherten Stand
+  const klar = x => JSON.parse(JSON.stringify(x)), R = (b, x = {}) => klar(AW.abrechnung(Object.assign({ einstellungen: Object.assign({}, E, { zuordnung: { 'asbest-material': '-' } }), zeiten: [{ kuerzel: 'SK', eintraege: [{ datum: '2026-12-08', art: 'ort', rolle: 'Sachverständiger', stunden: '5', km: '100' }, { datum: '2026-12-09', art: 'buero', rolle: 'Sachverständiger', stunden: '6,5' }] }],
+    kategorien: [{ key: 'asbest-material', label: 'Asbest – Materialproben', anzahl: 4 }], berichte: [Object.assign({ datei: 'B', abrechnen: true }, b)], fotos: { anzahl: 5 } }, x)));
+  const a = R({ seiten: '14', pdf: 18 });
+  assert.deepEqual(a.seitenFragen, [{ datei: 'B', text: 'Bericht „B“: Eingetragen sind 14 Seiten, die PDF hat 18.', seiten: 14, pdf: 18 }]);
+  assert.ok(a.hinweise.includes(a.seitenFragen[0].text)); assert.equal(a.seiten, 14, 'gerechnet wird mit der eingetragenen Zahl');
+  assert.deepEqual(a.nichtAbgerechnet, [{ label: 'Asbest – Materialproben', anzahl: 4 }]);
+  for (const b of [{ seiten: '18', pdf: 18 }, { seiten: '14', pdf: null }, { seiten: '', pdf: 18 }, { seiten: '14', pdf: 18, seitenGeprueft: { seiten: 14, pdf: 18 } }, { seiten: '14', pdf: 18, abrechnen: false }]) assert.deepEqual(R(b).seitenFragen, [], JSON.stringify(b));
+  for (const g of [{ seiten: 14, pdf: 17 }, { seiten: 13, pdf: 18 }]) assert.equal(R({ seiten: '14', pdf: 18, seitenGeprueft: g }).seitenFragen.length, 1, 'bestätigt gilt nur für genau dieses Paar');
+  const stand = JSON.parse(JSON.stringify({ titel: a.titel, seiten: a.seiten, fotos: a.fotos, ortstermine: a.sum.ortstermine }));
+  assert.deepEqual(klar(AW.standUnterschiede(stand, a)), [], 'unverändert');
+  assert.deepEqual(klar(AW.standUnterschiede(stand, R({ seiten: '14', pdf: 18, seitenGeprueft: { seiten: 14, pdf: 18 } }))), [], 'nur bestätigt: keine andere Rechnung');
+  const nr = k => E.positionen.find(p => p.key === k), n = k => nr(k).nr + ' ' + nr(k).text;
+  const b = R({ seiten: '18', pdf: 18 }, { fotos: { anzahl: 7 }, zeiten: [{ kuerzel: 'SK', eintraege: [{ datum: '2026-12-10', art: 'ort', rolle: 'Sachverständiger', stunden: '5' }, { datum: '2026-12-09', art: 'buero', rolle: 'Sachverständiger', stunden: '9,5' }, { datum: '2026-12-10', art: 'ort', rolle: 'Probenehmer', stunden: '3' }] }] });
+  assert.deepEqual(klar(AW.standUnterschiede(stand, b)).sort(), ['Ortstermine 08.12.2026 → 10.12.2026', `${n('pn1')} neu: 3 ${nr('pn1').einheit}`, `${n('sv3')} 6,5 → 9,5 ${nr('sv3').einheit}`, `${n('neben')}: Seiten 14 → 18, Fotos 5 → 7`, `${n('km')} entfällt (vorher 100 ${nr('km').einheit})`].sort());
+  const teurer = JSON.parse(JSON.stringify(stand)); teurer.titel[0].zeilen[0].preis = 1; teurer.titel[0].zeilen[0].gesamt = 5;
+  assert.deepEqual(klar(AW.standUnterschiede(teurer, a)), [], 'Katalogpreis ist nur Vorschau');
+}
+
 console.log('OK stornierte Proben mit Laborergebnis (B1, 1.17.1)');

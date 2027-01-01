@@ -72,6 +72,8 @@ jobs:
         run: node tests/f4-browser.cjs ${{ matrix.browser }}
       - name: Place without staff code and „Ihr Kürzel“ from the Projektzentrale
         run: node tests/ort-kuerzel-browser.cjs ${{ matrix.browser }}
+      - name: Notes on page count, assignment, role, entries and saved state (1.19.0)
+        run: node tests/feinschliff-browser.cjs ${{ matrix.browser }}
       - name: Practice band (Übung der Projektzentrale, G4) – with the real Projektzentrale and BelegKit 1.18.0 from history
         run: node tests/uebung-browser.cjs ${{ matrix.browser }}
         env:
